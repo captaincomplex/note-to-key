@@ -125,7 +125,7 @@
           <div class="chord-reason" id="chordReason"></div>
           <div class="why-steps" id="whySteps"></div>
           <div class="interval-explorer">
-            <div class="interval-explorer-head"><div><small>FROM THE ROOT</small><h4>Explore every relationship to <span data-note>C</span>.</h4></div><button class="hear-interval" id="playInterval">▶ Hear together</button></div>
+            <div class="interval-explorer-head"><div><small>FROM THE ROOT</small><h4>Explore every relationship to <span data-note>C</span>.</h4></div><div class="interval-actions"><button class="hear-interval" id="playInterval">Hear together</button><button class="hear-interval" id="playIntervalSeparate">Hear one by one</button></div></div>
             <div class="interval-rail" id="intervalRail" role="group" aria-label="Choose an interval"></div>
             <div class="interval-detail">
               <div class="interval-symbol" id="intervalSymbol">M3</div>
@@ -146,18 +146,27 @@
       <div class="circle-layout">
         <div class="circle-wrap"><svg id="circleSvg" viewBox="0 0 520 520" role="img" aria-label="Interactive circle of fifths"></svg><div class="circle-centre"><small>KEY</small><strong id="circleKey">C</strong><span id="circleMinor">A minor</span></div></div>
         <div class="key-panel">
-          <div class="circle-direction" role="group" aria-label="Read the circle by fifths or fourths"><button class="active" data-direction="fifths" aria-pressed="true">Fifths clockwise</button><button data-direction="fourths" aria-pressed="false">Fourths counter-clockwise</button></div>
+          <div class="circle-direction" role="group" aria-label="Read the circle by fifths or fourths"><button class="active" data-direction="fifths" aria-pressed="true">Fifths</button><button data-direction="fourths" aria-pressed="false">Fourths</button></div>
+          <div id="fifthsLesson">
           <p class="key-signature" id="keySignature">NO SHARPS OR FLATS</p>
           <h3><span id="keyName">C</span> major’s home chords</h3>
           <div class="progression" id="progression"></div>
           <button class="action-primary wide" id="playProgression">▶ Play I – IV – V – I</button>
           <div class="function-grid"><article><b>I · home</b><p>The key’s centre. A progression can begin or finish here.</p></article><article><b>IV · departure</b><p>One step counter-clockwise. It opens the harmony without losing the key.</p></article><article><b>V · pull</b><p>One step clockwise. Its leading tone presses back towards I.</p></article></div>
-          <p class="circle-reading" id="circleReading"><b>Clockwise travels by fifths.</b> Read the same wheel counter-clockwise and each move is a fourth. These are inverse views of the same key relationships.</p>
-          <div id="fourthsLesson" class="fourths-lesson" hidden>
-            <p id="fourthsSequence"></p>
-            <button class="action-secondary" id="playFourths">Play the fourths</button>
-            <p id="fourthsStatus" role="status"></p>
+          <div class="circle-walk">
+            <p>Clockwise, each root is a perfect fifth above the last. That’s seven semitones. Adjacent major keys share six of their seven scale notes.</p>
+            <p class="wheel-sequence" id="fifthsSequence"></p>
+            <button class="action-secondary" id="playFifths">Play all fifths</button>
           </div>
+          </div>
+          <div id="fourthsLesson" hidden>
+            <h3>Read the same wheel counter-clockwise</h3>
+            <p>Each step goes up a perfect fourth (five semitones). From C, go back one wedge to F. F is a fourth above C, and C is a fifth above F. The two intervals add up to an octave.</p>
+            <p>Try listening from G. G → C is a fourth in the roots and also the V → I move in C major. The walk plays roots so you can hear the interval itself.</p>
+            <p class="wheel-sequence" id="fourthsSequence"></p>
+            <button class="action-secondary" id="playFourths">Play all fourths</button>
+          </div>
+          <p class="wheel-status" id="wheelStatus" role="status"></p>
         </div>
       </div>
     </section>
@@ -210,14 +219,29 @@
       <h2 id="bonusTitle">Bonus: How to start soloing</h2>
       <p id="bonusLocked">Find every <b data-note>C</b> in the quiz above to unlock this lesson.</p>
       <div id="bonusLesson" hidden>
-        <p>Try the <strong id="bonusKey">C</strong> major pentatonic over a major chord with the same root. It uses five notes from the major scale: 1, 2, 3, 5 and 6.</p>
-        <div class="solo-notes" id="soloNotes" role="group" aria-label="Play the pentatonic notes"></div>
-        <ol>
-          <li>Start with three notes. Play 1–2–3 and leave a beat of silence.</li>
-          <li>Answer with 5–3–2–1. Let the root ring so you can hear where the phrase settles.</li>
-          <li>Repeat the phrase with a different rhythm. Hold a note longer or move the pause before adding more notes.</li>
-        </ol>
-        <button class="action-primary" id="playSolo">Hear the example phrase</button>
+        <p>Use the note you found, <strong id="bonusKey">C</strong>, as home. Start with a short phrase you can hum, repeat it, then change where it ends.</p>
+        <div class="circle-direction solo-switch" role="group" aria-label="Soloing scale">
+          <button data-solo-scale="major" class="active" aria-pressed="true">Major pentatonic</button>
+          <button data-solo-scale="blues" aria-pressed="false">Minor blues</button>
+        </div>
+        <p id="soloScaleNotes"></p>
+        <div class="board-card">
+          <p class="solo-board-hint">Bright circles show a starting pattern. Dimmer circles are the same scale elsewhere. Tap any circle to hear it. Scroll across for more frets.</p>
+          <div class="fretboard-scroll"><div class="fretboard solo-board" id="soloBoard" role="group" aria-label="Soloing fretboard"></div></div>
+        </div>
+        <div id="soloMajorGuide" class="solo-guide">
+          <h3>Make a phrase over one chord</h3>
+          <p>Over the matching major chord, aim for 1, 3 or 5 when you want to settle. These are notes in the chord. Use 2 and 6 to move between them. Play 1–2–3, pause, then answer with 5–3–2–1. Try holding the last note, then try ending on 3 and hear how the ending changes.</p>
+          <button class="action-primary" id="playSolo">Hear the example phrase</button>
+        </div>
+        <div id="soloBluesGuide" class="solo-guide" hidden>
+          <h3>Play over a 12-bar blues</h3>
+          <p>Use the minor blues scale over this dominant-seventh blues. The ♭3 rubs against the chord’s major third, a familiar blues sound. Use ♭5 as a passing note. Play 4–♭5–5 and listen to how the tension eases on 5.</p>
+          <p>Count four beats per bar. Repeat your lick over I7, then try landing on scale degree 4 when IV7 arrives. Over V7, try ending on 5. Those notes are the roots of the chords underneath. Leave gaps so you can hear the chord changes.</p>
+          <div id="bluesBars" class="blues-bars" aria-label="12-bar blues chord order"></div>
+          <div class="interval-actions"><button class="action-primary" id="playBlues">Hear the blues example</button><button class="action-secondary" id="playBluesBacking">Play backing only</button><button class="action-secondary" id="stopBlues" disabled>Stop</button></div>
+          <p id="bluesStatus" role="status"></p>
+        </div>
       </div>
       <p class="solo-status" id="bonusStatus" role="status"></p>
     </section>

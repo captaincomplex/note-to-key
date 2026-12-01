@@ -271,7 +271,7 @@ function renderChordLab(){
 }
 
 function renderRelationshipLab(){
-  const rail=document.querySelector('#intervalRail');if(!rail)return;rail.innerHTML=INTERVALS.map((interval,i)=>`<button class="interval-step ${i===selectedInterval?'active':''}" data-interval="${i}" aria-pressed="${i===selectedInterval}"><b>${CHROMATIC[(idx(target)+i)%12]}</b><span>${interval.symbol}</span></button>`).join('');rail.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{selectedInterval=+button.dataset.interval;renderRelationshipLab()}));
+  const rail=document.querySelector('#intervalRail');if(!rail)return;rail.innerHTML=INTERVALS.map((interval,i)=>`<button class="interval-step ${i===selectedInterval?'active':''}" data-interval="${i}" aria-pressed="${i===selectedInterval}"><b>${CHROMATIC[(idx(target)+i)%12]}</b><span>${interval.symbol}</span></button>`).join('');rail.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{selectedInterval=+button.dataset.interval;renderRelationshipLab();rail.children[selectedInterval].focus();playRootInterval()}));
   const interval=INTERVALS[selectedInterval],other=CHROMATIC[(idx(target)+selectedInterval)%12],stability=interval.tension<=18?'VERY STABLE':interval.tension<=40?'CONSONANT':interval.tension<=65?'COLOURFUL':'DISSONANT',stabilityColor=interval.tension<=18?'#68d391':interval.tension<=40?'#a8d86e':interval.tension<=65?'#f2c14e':'#ff6b55';document.querySelector('#intervalSymbol').textContent=interval.symbol;document.querySelector('#intervalDistance').textContent=`${selectedInterval} ${selectedInterval===1?'SEMITONE':'SEMITONES'} · ${target} → ${other}`;document.querySelector('#intervalName').textContent=interval.name;document.querySelector('#intervalRatioBadge').textContent=interval.ratio;document.querySelector('#intervalDescription').textContent=interval.description;document.querySelector('#intervalRatio').textContent='Simple ratios mean the wave peaks meet more often. Fretted guitars use equal temperament, which closely approximates these ideal relationships.';document.querySelector('#stabilityLabel').textContent=stability;document.querySelector('#tensionBar').style.width=`${Math.max(10,100-interval.tension)}%`;document.querySelector('#intervalSymbol').style.background=stabilityColor;document.querySelector('#intervalRatioBadge').style.background=stabilityColor;document.querySelector('#tensionBar').style.background=stabilityColor;document.querySelector('#stabilityLabel').style.color=stabilityColor;
   const def=CHORD_TYPES[chordType],reason=CHORD_REASONS[chordType],steps=def.intervals.slice(1).map((n,i)=>n-def.intervals[i]);document.querySelector('#chordReason').innerHTML=`<div class="reason-formula-wrap"><div class="reason-formula">${def.formula.map((f,i)=>`${i?'<i>+</i>':''}<span data-formula-step="${i}">${f}</span>`).join('')}</div></div><div class="reason-copy"><small>${target.toUpperCase()} ${def.label.toUpperCase()}</small><h4>${reason.title}</h4><p>${reason.body}</p></div><div class="semitone-stack"><b>${steps.join(' + ')}</b><span>FRETS BETWEEN EACH STACKED NOTE</span></div>`;document.querySelector('#whySteps').innerHTML=reason.steps.map(([label,title,copy],i)=>`<article><span>${String(i+1).padStart(2,'0')}</span><small>${label}</small><h4>${title}</h4><p>${copy}</p></article>`).join('');
 }
@@ -297,10 +297,14 @@ function ringPath(r1,r2,a1,a2){const p1=polar(r1,a1),p2=polar(r1,a2),p3=polar(r2
 function renderCircle(){
   const svg=document.querySelector('#circleSvg');if(!svg)return;svg.innerHTML='';const activeIndex=idx(target),ordered=CIRCLE;
   ordered.forEach((entry,n)=>{const start=-105+n*30,end=start+30,mid=start+15,majorPos=polar(202,mid),minorPos=polar(143,mid),g=document.createElementNS('http://www.w3.org/2000/svg','g');g.classList.add('circle-segment');g.dataset.keyIndex=entry.i;if(entry.i===activeIndex)g.classList.add('active');g.innerHTML=`<path class="circle-major" d="${ringPath(238,169,start,end)}"></path><path class="circle-minor" d="${ringPath(164,114,start,end)}"></path><text class="circle-label" x="${majorPos.x}" y="${majorPos.y+6}">${entry.label}</text><text class="circle-minor-label" x="${minorPos.x}" y="${minorPos.y+4}">${entry.minor.replace(' minor','m')}</text>`;g.addEventListener('click',()=>setTarget(CHROMATIC[entry.i]));svg.append(g)});
-  const entry=CIRCLE.find(x=>x.i===activeIndex)||CIRCLE[0],ivIndex=(activeIndex+5)%12,vIndex=(activeIndex+7)%12,iv=CHROMATIC[ivIndex],v=CHROMATIC[vIndex];document.querySelector('#circleKey').textContent=entry.label;document.querySelector('#circleMinor').textContent=entry.minor;document.querySelector('#keySignature').textContent=entry.sig;document.querySelector('#keyName').textContent=entry.label;document.querySelector('#progression').innerHTML=[['I',target,activeIndex],['IV',iv,ivIndex],['V',v,vIndex],['I',target,activeIndex]].map(([d,n,k],step)=>`<div class="degree-card" data-key-index="${k}" data-step="${step}"><b>${d}</b><span>${n}</span></div>`).join('');document.querySelectorAll('[data-direction]').forEach(button=>{const active=button.dataset.direction===circleDirection;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active)});document.querySelector('#circleReading').innerHTML=circleDirection==='fifths'?'<b>Clockwise travels by fifths.</b> Each new key keeps six of seven notes, adding one sharp or removing one flat. Counter-clockwise reads the same relationships as fourths.':'<b>Each counter-clockwise step is a perfect fourth up (five frets).</b> The demo plays a chain of key roots. In a song, a move like G to C can use that same root motion to bring you home.';
-  document.querySelector('#fourthsLesson').hidden=circleDirection!=='fourths';
-  document.querySelector('#fourthsSequence').textContent=fourthsWalk().map(entry=>entry.label).join(' → ');
-  document.querySelector('#fourthsStatus').textContent='';
+  const entry=CIRCLE.find(x=>x.i===activeIndex)||CIRCLE[0],ivIndex=(activeIndex+5)%12,vIndex=(activeIndex+7)%12,iv=CHROMATIC[ivIndex],v=CHROMATIC[vIndex];document.querySelector('#circleKey').textContent=entry.label;document.querySelector('#circleMinor').textContent=entry.minor;document.querySelector('#keySignature').textContent=entry.sig;document.querySelector('#keyName').textContent=entry.label;document.querySelector('#progression').innerHTML=[['I',target,activeIndex],['IV',iv,ivIndex],['V',v,vIndex],['I',target,activeIndex]].map(([d,n,k],step)=>`<div class="degree-card" data-key-index="${k}" data-step="${step}"><b>${d}</b><span>${n}</span></div>`).join('');document.querySelectorAll('[data-direction]').forEach(button=>{const active=button.dataset.direction===circleDirection;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active)});
+  const fourths=circleDirection==='fourths';
+  document.querySelector('#fifthsLesson').hidden=fourths;
+  document.querySelector('#fourthsLesson').hidden=!fourths;
+  for(const [direction,selector] of [[1,'#fifthsSequence'],[-1,'#fourthsSequence']]){
+    document.querySelector(selector).textContent=circleWalk(direction).map(entry=>entry.label).join(' → ');
+  }
+  document.querySelector('#wheelStatus').textContent='';
 }
 
 function clearProgressionAnimation(){progressionTimers.forEach(clearTimeout);progressionTimers=[];document.querySelectorAll('.circle-segment.playing,.degree-card.playing').forEach(el=>el.classList.remove('playing'))}
@@ -309,59 +313,120 @@ function playCircleProgression(){
   clearProgressionAnimation();const r=idx(target),steps=[[r,0],[r+5,1.15],[r+7,2.3],[r,3.45]];steps.forEach(([root,delay],step)=>{playChordAt(root%12,'major',delay,.022);progressionTimers.push(setTimeout(()=>highlightProgressionStep(root%12,step),delay*1000))});progressionTimers.push(setTimeout(clearProgressionAnimation,4600));
 }
 
-function fourthsWalk(){
+function circleWalk(direction){
   const start=CIRCLE.findIndex(entry=>entry.i===idx(target));
-  return Array.from({length:5},(_,step)=>CIRCLE[(start-step+12)%12]);
+  return Array.from({length:13},(_,step)=>CIRCLE[(start+direction*step+12)%12]);
 }
 
-async function playFourths(){
+async function playWheel(){
   clearProgressionAnimation();
-  const walk=fourthsWalk(), root=48+idx(target);
-  const status=document.querySelector('#fourthsStatus');
+  const fifths=circleDirection==='fifths';
+  const walk=circleWalk(fifths?1:-1), interval=fifths?7:5;
+  const status=document.querySelector('#wheelStatus');
   const timers=progressionTimers;
   status.textContent='Starting at '+walk[0].label;
   const engine=getAudio();
   if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
   await loadSamples();
   if(timers!==progressionTimers)return;
+  let pitch=48+idx(target);
   walk.forEach((entry,step)=>{
+    const previous=pitch;
+    if(step)pitch+=pitch+interval>72 ? interval-12 : interval;
+    const midi=pitch;
     timers.push(setTimeout(()=>{
-      playPitch(root+5*step,0,.8);
+      playPitch(midi,0,.8);
       highlightProgressionStep(entry.i,-1);
-      status.textContent=step ? `${walk[step-1].label} to ${entry.label}: up five semitones` : `Start on ${entry.label}`;
-    },step*850));
+      const movement=midi>previous ? `up ${interval} semitones` : `up ${interval} semitones, folded down an octave`;
+      status.textContent=step ? `${walk[step-1].label} → ${entry.label} · ${movement}` : `Start on ${entry.label}`;
+    },step*650));
   });
   timers.push(setTimeout(()=>{
     clearProgressionAnimation();
-    status.textContent='Each note was a perfect fourth above the previous one.';
-  },walk.length*850));
+    status.textContent=`One full turn, back to ${walk[0].label}.`;
+  },walk.length*650));
 }
 
 const SOLO_STORAGE_KEY='note-to-key:solo-unlock';
-let soloPositions=[], soloTimers=[];
+const SOLO_SCALES={
+  major:{offsets:[0,2,4,7,9],degrees:['1','2','3','5','6'],strings:[0,0,0,1,1],letters:[0,1,2,4,5]},
+  blues:{offsets:[0,3,5,6,7,10],degrees:['1','♭3','4','♭5','5','♭7'],strings:[0,0,1,1,1,2],letters:[0,2,3,4,4,6]}
+};
+const BLUES_FORM=[0,0,0,0,5,5,0,0,7,5,0,0];
+const BLUES_LICKS={
+  0:[[0,0],[1,1],[2,1.67],[3,2],[4,2.67]],
+  5:[[4,0],[3,1],[2,1.67],[2,3]],
+  7:[[5,0],[4,1],[3,2],[4,2.67]],
+  ending:[[4,0],[2,1],[1,1.67],[0,2]]
+};
+let soloKey, soloScale='major', soloPositions=[], soloTimers=[];
+
+function soloNoteNames(note,scale){
+  const letters='CDEFGAB', natural=[0,2,4,5,7,9,11];
+  return scale.offsets.map((offset,i)=>{
+    const letter=(letters.indexOf(note[0])+scale.letters[i])%7;
+    const accidental=(idx(note)+offset-natural[letter]+18)%12-6;
+    return letters[letter]+(accidental<0?'♭'.repeat(-accidental):'♯'.repeat(accidental));
+  });
+}
 
 function showSoloBonus(note){
-  soloTimers.forEach(clearTimeout);
-  soloTimers=[];
-  const rootClass=idx(note);
-  const lowEFret=(rootClass-4+12)%12;
-  const rootString=lowEFret<=5 ? 5 : 4;
-  const rootFret=(rootClass-STRING_MIDI[rootString]%12+12)%12;
-  const root=STRING_MIDI[rootString]+rootFret;
-  const degrees=[1,2,3,5,6];
-  soloPositions=[0,2,4,7,9].map((offset,i)=>{
-    const string=i<3 ? rootString : rootString-1;
-    const midi=root+offset;
-    return {string,midi,fret:midi-STRING_MIDI[string],degree:degrees[i]};
-  });
+  soloKey=note;
   document.querySelector('#bonusKey').textContent=note;
   document.querySelector('#bonusLocked').hidden=true;
   document.querySelector('#bonusLesson').hidden=false;
-  const notes=document.querySelector('#soloNotes');
-  notes.innerHTML=soloPositions.map(({degree,string,fret,midi},i)=>
-    `<button type="button" data-solo-step="${i}"><strong>${CHROMATIC[midi%12]}</strong><span>Degree ${degree} · ${OPEN[string]} string, ${fret ? 'fret '+fret : 'open'}</span></button>`
-  ).join('');
-  notes.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>playSoloNote(+button.dataset.soloStep)));
+  renderSoloScale();
+}
+
+function renderSoloScale(){
+  stopSolo();
+  const scale=SOLO_SCALES[soloScale], rootClass=idx(soloKey);
+  const rootString=(rootClass-4+12)%12<=5 ? 5 : 4;
+  const rootFret=(rootClass-STRING_MIDI[rootString]%12+12)%12;
+  const root=STRING_MIDI[rootString]+rootFret;
+  const names=soloNoteNames(soloKey,scale);
+  soloPositions=scale.offsets.map((offset,i)=>{
+    const string=rootString-scale.strings[i], midi=root+offset;
+    return {string,midi,fret:midi-STRING_MIDI[string]};
+  });
+  const blues=soloScale==='blues';
+  document.querySelector('#soloMajorGuide').hidden=blues;
+  document.querySelector('#soloBluesGuide').hidden=!blues;
+  document.querySelector('#soloScaleNotes').textContent=names.map((name,i)=>name+' ('+scale.degrees[i]+')').join(' · ');
+  document.querySelectorAll('[data-solo-scale]').forEach(button=>{
+    const active=button.dataset.soloScale===soloScale;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',active);
+  });
+  const board=document.querySelector('#soloBoard');
+  board.replaceChildren();
+  for(let s=0;s<6;s++)for(let f=0;f<=12;f++){
+    const midi=STRING_MIDI[s]+f;
+    const index=scale.offsets.indexOf((midi-rootClass+12)%12);
+    const suggested=soloPositions.some(pos=>pos.string===s&&pos.fret===f);
+    const cell=document.createElement(index<0?'div':'button');
+    cell.className='cell';
+    cell.dataset.string=s;
+    cell.dataset.fret=f;
+    if(index<0){
+      if(f===0)cell.textContent=OPEN[s];
+      else if(s===0)cell.innerHTML='<span class="fret-num">'+f+'</span>';
+    }else{
+      cell.type='button';
+      cell.setAttribute('aria-label',names[index]+', string '+(s+1)+', '+(f?'fret '+f:'open'));
+      cell.innerHTML='<span class="solo-dot '+(suggested?'suggested ':'')+(index===0?'solo-root ':'')+(blues&&index===3?'blue-tone':'')+'"><b>'+names[index]+'</b><small>'+scale.degrees[index]+'</small></span>';
+      cell.addEventListener('click',()=>pluck(s,f,cell));
+      if(s===0&&f)cell.title='Fret '+f;
+    }
+    board.append(cell);
+  }
+  if(blues){
+    const chords=soloNoteNames(soloKey,{offsets:[0,5,7],letters:[0,3,4]});
+    document.querySelector('#bluesBars').innerHTML=BLUES_FORM.map((offset,i)=>{
+      const chord=chords[[0,5,7].indexOf(offset)];
+      return '<span data-blues-bar="'+i+'"><small>Bar '+(i+1)+'</small><b>'+chord+'7</b></span>';
+    }).join('');
+  }
 }
 
 function unlockSoloBonus(note){
@@ -371,21 +436,71 @@ function unlockSoloBonus(note){
 }
 
 function playSoloNote(index){
-  const {midi,string}=soloPositions[index];
-  playSample(midi,string,0,.83);
-  const button=document.querySelector(`[data-solo-step="${index}"]`);
-  document.querySelectorAll('#soloNotes .playing').forEach(item=>item.classList.remove('playing'));
-  button.classList.add('playing');
-  soloTimers.push(setTimeout(()=>button.classList.remove('playing'),320));
+  const {string,fret}=soloPositions[index];
+  const cell=document.querySelector('#soloBoard [data-string="'+string+'"][data-fret="'+fret+'"]');
+  pluck(string,fret,cell);
+  document.querySelectorAll('#soloBoard .playing').forEach(item=>item.classList.remove('playing'));
+  cell.classList.add('playing');
+  const scroller=cell.closest('.fretboard-scroll');
+  const bounds=scroller.getBoundingClientRect(), noteBounds=cell.getBoundingClientRect();
+  if(noteBounds.left<bounds.left||noteBounds.right>bounds.right){
+    scroller.scrollLeft+=noteBounds.left-bounds.left-18;
+  }
+  soloTimers.push(setTimeout(()=>cell.classList.remove('playing'),300));
+}
+
+function stopSolo(){
+  soloTimers.forEach(clearTimeout);
+  soloTimers=[];
+  document.querySelectorAll('#soloBoard .playing,#bluesBars .playing').forEach(item=>item.classList.remove('playing'));
+  document.querySelector('#stopBlues').disabled=true;
+  document.querySelector('#bluesStatus').textContent='';
 }
 
 function playSoloExample(){
-  soloTimers.forEach(clearTimeout);
-  soloTimers=[];
-  [[0,0],[1,300],[2,600],[3,1500],[2,1800],[1,2100],[0,2400]].forEach(([index,delay])=>{
-    if(delay===0)playSoloNote(index);
-    else soloTimers.push(setTimeout(()=>playSoloNote(index),delay));
+  stopSolo();
+  playChordAt(idx(soloKey),'major');
+  [[0,260],[1,560],[2,860],[3,1760],[2,2060],[1,2360],[0,2660]].forEach(([index,delay])=>{
+    soloTimers.push(setTimeout(()=>playSoloNote(index),delay));
   });
+}
+
+async function playBlues(withLead){
+  stopSolo();
+  const timers=soloTimers;
+  const engine=getAudio();
+  if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
+  await loadSamples();
+  if(timers!==soloTimers)return;
+  document.querySelector('#stopBlues').disabled=false;
+  const beat=480, root=48+idx(soloKey);
+  const status=document.querySelector('#bluesStatus');
+  BLUES_FORM.forEach((offset,bar)=>{
+    const start=bar*4*beat;
+    const chordRoot=root+offset;
+    const card=document.querySelector('[data-blues-bar="'+bar+'"]');
+    timers.push(setTimeout(()=>{
+      document.querySelector('#bluesBars .playing')?.classList.remove('playing');
+      card.classList.add('playing');
+      status.textContent=card.textContent;
+    },start));
+    for(let count=0;count<4;count++){
+      timers.push(setTimeout(()=>{
+        playPitch(chordRoot+(count%2?7:0),0,.34);
+        if(count%2)for(const tone of [4,7,10])playPitch(chordRoot+tone,.025,.16);
+      },start+count*beat));
+    }
+    if(withLead && bar%4!==3){
+      const phrase=bar===10 ? BLUES_LICKS.ending : BLUES_LICKS[offset];
+      for(const [note,timing] of phrase){
+        timers.push(setTimeout(()=>playSoloNote(note),start+timing*beat+35));
+      }
+    }
+  });
+  timers.push(setTimeout(()=>{
+    stopSolo();
+    status.textContent='12 bars complete.';
+  },BLUES_FORM.length*4*beat));
 }
 
 function showRule(rule){
@@ -425,11 +540,25 @@ document.querySelector('#playTriad').addEventListener('click',()=>{
 document.querySelector('#playArpeggio').addEventListener('click',()=>playVoicing(.42));
 document.querySelector('#strumChord').addEventListener('click',()=>playSelectedChord());
 document.querySelector('#playChordRecipe').addEventListener('click',playFormula);
-document.querySelector('#playInterval').addEventListener('click',()=>{const root=60+idx(target);playPitch(root,0,.78);playPitch(root+selectedInterval,.035,.72)});
+function playRootInterval(separate=false){
+  const root=60+idx(target);
+  playPitch(root,0,.78);
+  playPitch(root+selectedInterval,separate?.55:0,.72);
+}
+document.querySelector('#playInterval').addEventListener('click',()=>playRootInterval());
+document.querySelector('#playIntervalSeparate').addEventListener('click',()=>playRootInterval(true));
 document.querySelector('#playProgression').addEventListener('click',playCircleProgression);
 document.querySelectorAll('[data-direction]').forEach(button=>button.addEventListener('click',()=>{clearProgressionAnimation();circleDirection=button.dataset.direction;renderCircle()}));
-document.querySelector('#playFourths').addEventListener('click',playFourths);
+document.querySelector('#playFifths').addEventListener('click',playWheel);
+document.querySelector('#playFourths').addEventListener('click',playWheel);
 document.querySelector('#playSolo').addEventListener('click',playSoloExample);
+document.querySelectorAll('[data-solo-scale]').forEach(button=>button.addEventListener('click',()=>{
+  soloScale=button.dataset.soloScale;
+  renderSoloScale();
+}));
+document.querySelector('#playBlues').addEventListener('click',()=>playBlues(true));
+document.querySelector('#playBluesBacking').addEventListener('click',()=>playBlues(false));
+document.querySelector('#stopBlues').addEventListener('click',stopSolo);
 document.querySelector('#playMode').addEventListener('click',playSelectedMode);
 setTarget('C');
 try{
