@@ -4,6 +4,7 @@ const OPEN=['E','B','G','D','A','E'];
 const OPEN_SEMITONES=[4,11,7,2,9,4];
 const TRIADS={major:{label:'major',intervals:[0,4,7],formula:['1','3','5']},minor:{label:'minor',intervals:[0,3,7],formula:['1','♭3','5']},diminished:{label:'diminished',intervals:[0,3,6],formula:['1','♭3','♭5']}};
 const CHORD_TYPES={major:{label:'major',intervals:[0,4,7],formula:['1','3','5']},minor:{label:'minor',intervals:[0,3,7],formula:['1','♭3','5']},diminished:{label:'diminished',intervals:[0,3,6],formula:['1','♭3','♭5']},'7':{label:'7',intervals:[0,4,7,10],formula:['1','3','5','♭7']},maj7:{label:'major 7',intervals:[0,4,7,11],formula:['1','3','5','7']},min7:{label:'minor 7',intervals:[0,3,7,10],formula:['1','♭3','5','♭7']}};
+const CHORD_USES={major:'Use it for a clear home chord, a confident ending, or the I, IV and V chords in a major key.',minor:'Use it as a reflective home chord, or as ii, iii and vi to bring contrast inside a major key.','7':'Use it as V7 when you want a strong pull into the next chord; it is also central to blues and rock.',maj7:'Use it for a settled but luminous tonic in jazz, soul and dreamier pop.',min7:'Use it for mellow minor harmony, funk and neo-soul, or as ii in a jazz ii–V–I.',diminished:'Use it as a passing chord between stable chords, or when you want suspense that resolves by a fret.'};
 const INTERVALS=[
   {symbol:'1',name:'Unison',ratio:'1:1',tension:4,description:'The same pitch twice. The frequencies align completely, so the two notes fuse into one centre.'},
   {symbol:'♭2',name:'Minor second',ratio:'16:15',tension:96,description:'Adjacent frets rub strongly because their frequencies are very close. It creates urgency, bite and an immediate need to move.'},
@@ -37,7 +38,7 @@ const MODES=[
 ];
 const SAMPLE_FILES=['audio/high-e.ogg','audio/b.ogg','audio/g.ogg','audio/d.ogg','audio/a.ogg','audio/low-e.ogg'];
 const STRING_MIDI=[64,59,55,50,45,40];
-let target='C', view='all', traceConnections=true, harmonyQuality='major', chordType='major', selectedInterval=4, selectedMode=0, audioEngine=null, samplePromise=null, progressionTimers=[], modeTimers=[], startedAt=null, timerId=null, misses=0, found=new Set();
+let target='C', view='all', traceConnections=true, learnMemory=false, harmonyQuality='major', chordType='major', selectedInterval=4, selectedMode=0, circleDirection='fifths', audioEngine=null, samplePromise=null, progressionTimers=[], modeTimers=[], formulaTimers=[], startedAt=null, timerId=null, misses=0, found=new Set();
 
 const enharmonicIndex={'D♭':1,'D♯':3,'G♭':6,'G♯':8,'A♯':10};
 const idx=n=>enharmonicIndex[n] ?? CHROMATIC.indexOf(n);
@@ -57,9 +58,9 @@ function buildBoard(el,quiz=false){
     const label=document.createElement('button');label.className='cell';label.type='button';label.dataset.string=s;label.dataset.fret=0;label.innerHTML=`<span class="string-letter">${OPEN[s]}</span>`;
     label.setAttribute('aria-label',`${OPEN[s]} string, open ${OPEN[s]}`);
     const openMatch=OPEN[s]===target;
-    if(openMatch){label.dataset.target='true';label.classList.add('open-target');label.innerHTML=`<span class="note-dot anchor">${target}</span>`;if(!quiz)label.addEventListener('click',()=>pluck(s,0,label));else label.addEventListener('click',()=>guess(label,true))}
+    if(openMatch){label.dataset.target='true';label.classList.add('open-target');label.innerHTML=`<span class="note-dot anchor">${target}</span>`;if(!quiz)label.addEventListener('click',()=>learnMemory?memoryGuess(label,true):pluck(s,0,label));else label.addEventListener('click',()=>guess(label,true))}
     else if(quiz)label.addEventListener('click',()=>guess(label,false));
-    else label.tabIndex=-1;
+    else if(!learnMemory)label.tabIndex=-1;else label.addEventListener('click',()=>memoryGuess(label,false));
     el.append(label);
     for(let f=1;f<=12;f++){
       const cell=document.createElement('button');
@@ -70,14 +71,20 @@ function buildBoard(el,quiz=false){
       if(match){cell.dataset.target='true';const dot=document.createElement('span');dot.className='note-dot';if(s===0||s===5||f===12)dot.classList.add('anchor');dot.textContent=target;cell.append(dot)}
       else{const num=document.createElement('span');num.className='fret-num';num.textContent=s===0?f:'';cell.append(num)}
       if(quiz)cell.addEventListener('click',()=>guess(cell,match));
-      else if(match)cell.addEventListener('click',()=>pluck(s,f,cell));
-      else cell.tabIndex=-1;
+      else if(match)cell.addEventListener('click',()=>learnMemory?memoryGuess(cell,true):pluck(s,f,cell));
+      else if(learnMemory)cell.addEventListener('click',()=>memoryGuess(cell,false));else cell.tabIndex=-1;
       el.append(cell);
     }
   }
   el.classList.toggle('anchor-hidden',view==='anchors');
   el.classList.toggle('connections-off',!traceConnections);
+  el.classList.toggle('memory-mode',learnMemory&&!quiz);
   if(!quiz)requestAnimationFrame(()=>drawConnections(el));
+}
+
+function memoryGuess(cell,match){
+  if(match){cell.classList.add('memory-found');pluck(+cell.dataset.string,+cell.dataset.fret,cell)}
+  else{cell.classList.remove('memory-wrong');void cell.offsetWidth;cell.classList.add('memory-wrong');setTimeout(()=>cell.classList.remove('memory-wrong'),420)}
 }
 
 function drawConnections(board){
@@ -150,12 +157,12 @@ function toneRole(note,quality=harmonyQuality){
 }
 
 function buildRoleBoard(){
-  const board=document.querySelector('#intervalBoard');if(!board)return;board.innerHTML='';
+  const board=document.querySelector('#intervalBoard');if(!board)return;board.innerHTML='';const def=TRIADS[harmonyQuality],path=getPlayablePath(def.intervals.map(step=>60+idx(target)+step)),route=new Map(path.map((pos,i)=>[keyFor(pos.s,pos.f),i]));
   for(let s=0;s<6;s++)for(let f=0;f<=12;f++){
     const note=noteAt(s,f),role=toneRole(note),cell=document.createElement('button');cell.type='button';cell.className='cell';cell.dataset.string=s;cell.dataset.fret=f;cell.setAttribute('aria-label',`${f===0?'open':`fret ${f}`} ${note}${role?`, ${role.name}`:''}`);
     if([3,5,7,9,12].includes(f))cell.classList.add('marker');
     if(f===0&&!role)cell.innerHTML=`<span class="string-letter">${OPEN[s]}</span>`;
-    else if(role){cell.innerHTML=`<span class="role-note ${role.cls}">${note}<em>${role.short}</em></span>`;cell.addEventListener('click',()=>pluck(s,f,cell))}
+    else if(role){const routeStep=route.get(keyFor(s,f));if(routeStep!==undefined)cell.classList.add('role-route-cell');cell.innerHTML=`<span class="role-note ${role.cls}"${routeStep!==undefined?` data-role-step="${routeStep}"`:''}>${note}<em>${role.short}</em></span>`;cell.addEventListener('click',()=>pluck(s,f,cell))}
     else{const num=document.createElement('span');num.className='fret-num';num.textContent=s===0?f:'';cell.append(num);cell.tabIndex=-1}
     board.append(cell);
   }
@@ -171,26 +178,34 @@ function renderTheory(){
 }
 
 function animateToneRole(index,delay=0){setTimeout(()=>{const tone=document.querySelector(`[data-tone-role="${index}"]`);if(!tone)return;tone.classList.remove('playing');void tone.offsetWidth;tone.classList.add('playing');setTimeout(()=>tone.classList.remove('playing'),520)},delay*1000)}
-function playToneRole(index){const def=TRIADS[harmonyQuality];playPitch(60+idx(target)+def.intervals[index],0,.82);animateToneRole(index)}
+function animateRoleBoard(index,delay=0){setTimeout(()=>{const note=document.querySelector(`.role-note[data-role-step="${index}"]`);if(!note)return;document.querySelectorAll('.role-note.playing').forEach(el=>el.classList.remove('playing'));note.classList.add('playing');vibrateString(document.querySelector('#intervalBoard'),+note.closest('.cell').dataset.string);setTimeout(()=>note.classList.remove('playing'),560)},delay*1000)}
+function playToneRole(index){const def=TRIADS[harmonyQuality];playPitch(60+idx(target)+def.intervals[index],0,.82);animateToneRole(index);animateRoleBoard(index)}
 
 function modeRole(note){
   const mode=MODES[selectedMode],distance=(idx(note)-idx(target)+12)%12,degree=mode.intervals.indexOf(distance);if(degree<0)return null;
   return{degree,formula:mode.formula[degree],kind:distance===0?'root':distance===mode.characteristic?'colour':'scale'};
 }
 
+function spellModeNotes(){
+  const mode=MODES[selectedMode],letters=['C','D','E','F','G','A','B'],naturals={C:0,D:2,E:4,F:5,G:7,A:9,B:11},rootLetter=target[0],start=letters.indexOf(rootLetter),root=idx(target);return mode.intervals.map((step,i)=>{const letter=letters[(start+i)%7],wanted=(root+step)%12,diff=(wanted-naturals[letter]+12)%12,accidental=diff===0?'':diff===1?'♯':diff===11?'♭':diff===2?'𝄪':'♭♭';return letter+accidental});
+}
+
+function getPlayablePath(pitches){
+  const layers=pitches.map((midi,step)=>STRING_MIDI.map((base,s)=>({s,f:midi-base,midi,step,degree:step%7})).filter(pos=>pos.f>=0&&pos.f<=12));let states=layers[0].map(pos=>({path:[pos],cost:Math.abs(pos.f-5)*.3+(pos.s<3?4:0),run:1,min:pos.f,max:pos.f}));
+  for(let i=1;i<layers.length;i++){const next=[];for(const state of states)for(const pos of layers[i]){const prev=state.path.at(-1),same=pos.s===prev.s,run=same?state.run+1:1,min=Math.min(state.min,pos.f),max=Math.max(state.max,pos.f);let move=Math.abs(pos.f-prev.f)*.45+Math.abs(pos.s-prev.s)*1.2;if(pos.s>prev.s)move+=18;if(Math.abs(pos.s-prev.s)>1)move+=12;if(!same&&pos.s!==prev.s-1)move+=7;if(same&&run>3)move+=22*(run-3);if(same&&pos.f-prev.f>4)move+=10;move+=Math.max(0,max-min-5)*2.2;next.push({path:[...state.path,pos],cost:state.cost+move,run,min,max})}states=next.sort((a,b)=>a.cost-b.cost).slice(0,80)}return states[0]?.path||[];
+}
+
 function getModePath(){
-  const mode=MODES[selectedMode],pitches=[...mode.intervals,12].map(step=>48+idx(target)+step),layers=pitches.map((midi,step)=>STRING_MIDI.map((base,s)=>({s,f:midi-base,midi,step,degree:step%7})).filter(pos=>pos.f>=0&&pos.f<=12)),costs=[],parents=[];
-  layers.forEach((layer,i)=>{costs[i]=[];parents[i]=[];layer.forEach((pos,j)=>{if(i===0){costs[i][j]=Math.abs(pos.f-5)*.18+Math.abs(pos.s-3)*.08;parents[i][j]=-1;return}let best=Infinity,bestParent=0;layers[i-1].forEach((prev,k)=>{const move=Math.abs(pos.f-prev.f)*1.15+Math.abs(pos.s-prev.s)*1.75+(pos.s===prev.s?.25:0),value=costs[i-1][k]+move;if(value<best){best=value;bestParent=k}});costs[i][j]=best;parents[i][j]=bestParent})});
-  let at=costs.at(-1).indexOf(Math.min(...costs.at(-1))),path=[];for(let i=layers.length-1;i>=0;i--){path.unshift(layers[i][at]);at=parents[i][at]}return path;
+  const mode=MODES[selectedMode],pitches=[...mode.intervals,12].map(step=>48+idx(target)+step);return getPlayablePath(pitches);
 }
 
 function buildModeBoard(){
-  const board=document.querySelector('#modeBoard');if(!board)return;board.innerHTML='';const path=getModePath(),route=new Map(path.map(pos=>[keyFor(pos.s,pos.f),pos]));
+  const board=document.querySelector('#modeBoard');if(!board)return;board.innerHTML='';const path=getModePath(),route=new Map(path.map(pos=>[keyFor(pos.s,pos.f),pos])),spelled=spellModeNotes();
   for(let s=0;s<6;s++)for(let f=0;f<=12;f++){
-    const note=noteAt(s,f),position=route.get(keyFor(s,f)),role=position?modeRole(note):null,cell=document.createElement('button');cell.type='button';cell.className='cell';cell.dataset.string=s;cell.dataset.fret=f;cell.setAttribute('aria-label',`${f===0?'open':`fret ${f}`} ${note}${role?`, route step ${position.step+1}, degree ${role.formula}`:''}`);
+    const note=noteAt(s,f),position=route.get(keyFor(s,f)),role=position?modeRole(note):null,cell=document.createElement('button');cell.type='button';cell.className='cell';cell.dataset.string=s;cell.dataset.fret=f;cell.setAttribute('aria-label',`${f===0?'open':`fret ${f}`} ${role?spelled[role.degree]:note}${role?`, route step ${position.step+1}, degree ${role.formula}`:''}`);
     if([3,5,7,9,12].includes(f))cell.classList.add('marker');
     if(f===0&&!role)cell.innerHTML=`<span class="string-letter">${OPEN[s]}</span>`;
-    else if(role){cell.classList.add('route-cell');cell.innerHTML=`<span class="mode-note ${role.kind}" data-mode-degree="${role.degree}" data-path-step="${position.step}"><b>${note}</b><em>${role.formula}</em></span>`;cell.addEventListener('click',()=>pluck(s,f,cell))}
+    else if(role){cell.classList.add('route-cell');cell.innerHTML=`<span class="mode-note ${role.kind}" data-mode-degree="${role.degree}" data-path-step="${position.step}"><b>${spelled[role.degree]}</b><em>${role.formula}</em></span>`;cell.addEventListener('click',()=>pluck(s,f,cell))}
     else{const num=document.createElement('span');num.className='fret-num';num.textContent=s===0?f:'';cell.append(num);cell.tabIndex=-1}
     board.append(cell);
   }
@@ -198,11 +213,11 @@ function buildModeBoard(){
 
 function clearModeAnimation(){modeTimers.forEach(clearTimeout);modeTimers=[];document.querySelectorAll('.mode-scale-note.playing,.mode-note.playing').forEach(el=>el.classList.remove('playing'))}
 function renderModes(){
-  const tabs=document.querySelector('#modeTabs');if(!tabs)return;clearModeAnimation();const mode=MODES[selectedMode],root=idx(target),notes=mode.intervals.map(step=>CHROMATIC[(root+step)%12]);
+  const tabs=document.querySelector('#modeTabs');if(!tabs)return;clearModeAnimation();const mode=MODES[selectedMode],root=idx(target),notes=spellModeNotes();
   tabs.innerHTML=MODES.map((item,i)=>`<button class="${i===selectedMode?'active':''}" data-mode="${i}" aria-pressed="${i===selectedMode}"><span>${i+1}</span><b>${item.name}</b><small>${item.family}</small></button>`).join('');tabs.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{selectedMode=+button.dataset.mode;renderModes()}));
   document.querySelector('#modeFamily').textContent=`${mode.family.toUpperCase()} FAMILY`;document.querySelector('#modeName').textContent=mode.name;document.querySelector('#modeDescription').textContent=mode.description;document.querySelector('#modeCharacteristic').textContent=mode.formula[mode.intervals.indexOf(mode.characteristic)];document.querySelector('#modeCharacteristicName').textContent=mode.characteristicName;document.querySelector('#modeCharacteristicCopy').textContent=mode.colour;
   document.querySelector('#modeNotes').innerHTML=notes.map((note,i)=>`<span class="mode-scale-note ${i===0?'root':mode.intervals[i]===mode.characteristic?'colour':''}" data-mode-degree="${i}"><b>${note}</b><small>${mode.formula[i]}</small></span>`).join('');document.querySelector('#modeFormula').innerHTML=mode.formula.map((degree,i)=>`<span class="${i===0?'root':mode.intervals[i]===mode.characteristic?'colour':''}">${degree}</span>`).join('');
-  const parent=CHROMATIC[(root+mode.parentOffset)%12];document.querySelector('#parentScale').innerHTML=`Same notes as <b>${parent} major</b> — but <b>${target}</b> is home.`;buildModeBoard();
+  const parent=CHROMATIC[(root+mode.parentOffset)%12];document.querySelector('#parentScale').innerHTML=selectedMode===0?`<b>${target} Ionian is the ${target} major scale.</b> Its major 3rd and leading-tone 7 define the sound.`:`Its notes come from <b>${parent} major</b>, but phrases resolve to <b>${target}</b>. That new tonal centre changes every interval you hear.`;buildModeBoard();
 }
 
 function playSelectedMode(){
@@ -212,15 +227,18 @@ function playSelectedMode(){
 function renderChordLab(){
   const def=CHORD_TYPES[chordType];if(!def)return;document.querySelectorAll('#chordMenu button').forEach(b=>b.classList.toggle('active',b.dataset.chord===chordType));document.querySelector('#chordName').textContent=`${target} ${def.label}`;
   const notes=def.intervals.map(n=>CHROMATIC[(idx(target)+n)%12]);document.querySelector('#noteStack').innerHTML=notes.map((n,i)=>`<span class="stack-note" title="${def.formula[i]}">${n}</span>`).join('');
+  document.querySelector('#chordUse').textContent=CHORD_USES[chordType];
   const heights=[68,112,156,196];document.querySelector('#voicingVisual').innerHTML=notes.map((n,i)=>`<div class="voice-bar" style="height:${heights[i]}px"><span>${n}</span></div>`).join('');
   renderRelationshipLab();
 }
 
 function renderRelationshipLab(){
   const rail=document.querySelector('#intervalRail');if(!rail)return;rail.innerHTML=INTERVALS.map((interval,i)=>`<button class="interval-step ${i===selectedInterval?'active':''}" data-interval="${i}" aria-pressed="${i===selectedInterval}"><b>${CHROMATIC[(idx(target)+i)%12]}</b><span>${interval.symbol}</span></button>`).join('');rail.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{selectedInterval=+button.dataset.interval;renderRelationshipLab()}));
-  const interval=INTERVALS[selectedInterval],other=CHROMATIC[(idx(target)+selectedInterval)%12],stability=interval.tension<=18?'VERY STABLE':interval.tension<=40?'CONSONANT':interval.tension<=65?'COLOURFUL':'DISSONANT';document.querySelector('#intervalSymbol').textContent=interval.symbol;document.querySelector('#intervalDistance').textContent=`${selectedInterval} ${selectedInterval===1?'SEMITONE':'SEMITONES'} · ${target} → ${other}`;document.querySelector('#intervalName').textContent=interval.name;document.querySelector('#intervalRatioBadge').textContent=interval.ratio;document.querySelector('#intervalDescription').textContent=interval.description;document.querySelector('#intervalRatio').textContent='Simple ratios mean the wave peaks meet more often. Fretted guitars use equal temperament, which closely approximates these ideal relationships.';document.querySelector('#stabilityLabel').textContent=stability;document.querySelector('#tensionBar').style.width=`${interval.tension}%`;
-  const def=CHORD_TYPES[chordType],reason=CHORD_REASONS[chordType],steps=def.intervals.slice(1).map((n,i)=>n-def.intervals[i]);document.querySelector('#chordReason').innerHTML=`<div class="reason-formula">${def.formula.map((f,i)=>`${i?'<i>+</i>':''}<span>${f}</span>`).join('')}</div><div class="reason-copy"><small>${target.toUpperCase()} ${def.label.toUpperCase()}</small><h4>${reason.title}</h4><p>${reason.body}</p></div><div class="semitone-stack"><b>${steps.join(' + ')}</b><span>FRETS BETWEEN EACH STACKED NOTE</span></div>`;document.querySelector('#whySteps').innerHTML=reason.steps.map(([label,title,copy],i)=>`<article><span>${String(i+1).padStart(2,'0')}</span><small>${label}</small><h4>${title}</h4><p>${copy}</p></article>`).join('');
+  const interval=INTERVALS[selectedInterval],other=CHROMATIC[(idx(target)+selectedInterval)%12],stability=interval.tension<=18?'VERY STABLE':interval.tension<=40?'CONSONANT':interval.tension<=65?'COLOURFUL':'DISSONANT',stabilityColor=interval.tension<=18?'#68d391':interval.tension<=40?'#a8d86e':interval.tension<=65?'#f2c14e':'#ff6b55';document.querySelector('#intervalSymbol').textContent=interval.symbol;document.querySelector('#intervalDistance').textContent=`${selectedInterval} ${selectedInterval===1?'SEMITONE':'SEMITONES'} · ${target} → ${other}`;document.querySelector('#intervalName').textContent=interval.name;document.querySelector('#intervalRatioBadge').textContent=interval.ratio;document.querySelector('#intervalDescription').textContent=interval.description;document.querySelector('#intervalRatio').textContent='Simple ratios mean the wave peaks meet more often. Fretted guitars use equal temperament, which closely approximates these ideal relationships.';document.querySelector('#stabilityLabel').textContent=stability;document.querySelector('#tensionBar').style.width=`${Math.max(10,100-interval.tension)}%`;document.querySelector('#intervalSymbol').style.background=stabilityColor;document.querySelector('#intervalRatioBadge').style.background=stabilityColor;document.querySelector('#tensionBar').style.background=stabilityColor;document.querySelector('#stabilityLabel').style.color=stabilityColor;
+  const def=CHORD_TYPES[chordType],reason=CHORD_REASONS[chordType],steps=def.intervals.slice(1).map((n,i)=>n-def.intervals[i]);document.querySelector('#chordReason').innerHTML=`<div class="reason-formula-wrap"><div class="reason-formula">${def.formula.map((f,i)=>`${i?'<i>+</i>':''}<span data-formula-step="${i}">${f}</span>`).join('')}</div><button class="formula-play" id="playFormula" aria-label="Play each chord tone, then the complete chord">▶ Hear the recipe</button></div><div class="reason-copy"><small>${target.toUpperCase()} ${def.label.toUpperCase()}</small><h4>${reason.title}</h4><p>${reason.body}</p></div><div class="semitone-stack"><b>${steps.join(' + ')}</b><span>FRETS BETWEEN EACH STACKED NOTE</span></div>`;document.querySelector('#playFormula').addEventListener('click',playFormula);document.querySelector('#whySteps').innerHTML=reason.steps.map(([label,title,copy],i)=>`<article><span>${String(i+1).padStart(2,'0')}</span><small>${label}</small><h4>${title}</h4><p>${copy}</p></article>`).join('');
 }
+
+function playFormula(){formulaTimers.forEach(clearTimeout);formulaTimers=[];const def=CHORD_TYPES[chordType],root=60+idx(target);def.intervals.forEach((step,i)=>{playPitch(root+step,i*.46,.76);formulaTimers.push(setTimeout(()=>{document.querySelectorAll('[data-formula-step].playing').forEach(el=>el.classList.remove('playing'));document.querySelector(`[data-formula-step="${i}"]`)?.classList.add('playing')},i*460))});const chordDelay=def.intervals.length*.46+.18;formulaTimers.push(setTimeout(()=>{document.querySelectorAll('[data-formula-step]').forEach(el=>el.classList.add('playing'));playChordAt(idx(target),chordType)},chordDelay*1000));formulaTimers.push(setTimeout(()=>document.querySelectorAll('[data-formula-step].playing').forEach(el=>el.classList.remove('playing')),(chordDelay+.75)*1000))}
 
 function playChordAt(rootIndex,type='major',delay=0,strum=.028){
   const def=CHORD_TYPES[type]||CHORD_TYPES.major,rootMidi=60+rootIndex,voicing=[rootMidi-12,rootMidi-5,...def.intervals.map(n=>rootMidi+n),rootMidi+12];voicing.forEach((m,i)=>playPitch(m,delay+i*strum,i===0?.78:.62));
@@ -241,7 +259,7 @@ function ringPath(r1,r2,a1,a2){const p1=polar(r1,a1),p2=polar(r1,a2),p3=polar(r2
 function renderCircle(){
   const svg=document.querySelector('#circleSvg');if(!svg)return;svg.innerHTML='';const activeIndex=idx(target);
   CIRCLE.forEach((entry,n)=>{const start=-105+n*30,end=start+30,mid=start+15,majorPos=polar(202,mid),minorPos=polar(143,mid),g=document.createElementNS('http://www.w3.org/2000/svg','g');g.classList.add('circle-segment');g.dataset.keyIndex=entry.i;if(entry.i===activeIndex)g.classList.add('active');g.innerHTML=`<path class="circle-major" d="${ringPath(238,169,start,end)}"></path><path class="circle-minor" d="${ringPath(164,114,start,end)}"></path><text class="circle-label" x="${majorPos.x}" y="${majorPos.y+6}">${entry.label}</text><text class="circle-minor-label" x="${minorPos.x}" y="${minorPos.y+4}">${entry.minor.replace(' minor','m')}</text>`;g.addEventListener('click',()=>setTarget(CHROMATIC[entry.i]));svg.append(g)});
-  const entry=CIRCLE.find(x=>x.i===activeIndex)||CIRCLE[0],ivIndex=(activeIndex+5)%12,vIndex=(activeIndex+7)%12,iv=CHROMATIC[ivIndex],v=CHROMATIC[vIndex];document.querySelector('#circleKey').textContent=entry.label;document.querySelector('#circleMinor').textContent=entry.minor;document.querySelector('#keySignature').textContent=entry.sig;document.querySelector('#keyName').textContent=entry.label;document.querySelector('#progression').innerHTML=[['I',target,activeIndex],['IV',iv,ivIndex],['V',v,vIndex],['I',target,activeIndex]].map(([d,n,k],step)=>`<div class="degree-card" data-key-index="${k}" data-step="${step}"><b>${d}</b><span>${n}</span></div>`).join('');
+  const entry=CIRCLE.find(x=>x.i===activeIndex)||CIRCLE[0],ivIndex=(activeIndex+5)%12,vIndex=(activeIndex+7)%12,iv=CHROMATIC[ivIndex],v=CHROMATIC[vIndex];document.querySelector('#circleKey').textContent=entry.label;document.querySelector('#circleMinor').textContent=entry.minor;document.querySelector('#keySignature').textContent=entry.sig;document.querySelector('#keyName').textContent=entry.label;document.querySelector('#progression').innerHTML=[['I',target,activeIndex],['IV',iv,ivIndex],['V',v,vIndex],['I',target,activeIndex]].map(([d,n,k],step)=>`<div class="degree-card" data-key-index="${k}" data-step="${step}"><b>${d}</b><span>${n}</span></div>`).join('');document.querySelectorAll('[data-direction]').forEach(button=>{const active=button.dataset.direction===circleDirection;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active)});document.querySelector('#circleReading').innerHTML=circleDirection==='fifths'?'<b>Clockwise travels by fifths.</b> Each new key keeps six of seven notes, adding one sharp or removing one flat. Counter-clockwise reads the same relationships as fourths.':'<b>Counter-clockwise travels by fourths.</b> That is the direction roots move in many jazz, blues and pop progressions. Clockwise is the inverse journey by fifths.';
 }
 
 function clearProgressionAnimation(){progressionTimers.forEach(clearTimeout);progressionTimers=[];document.querySelectorAll('.circle-segment.playing,.degree-card.playing').forEach(el=>el.classList.remove('playing'))}
@@ -250,17 +268,25 @@ function playCircleProgression(){
   clearProgressionAnimation();const r=idx(target),steps=[[r,0],[r+5,1.15],[r+7,2.3],[r,3.45]];steps.forEach(([root,delay],step)=>{playChordAt(root%12,'major',delay,.022);progressionTimers.push(setTimeout(()=>highlightProgressionStep(root%12,step),delay*1000))});progressionTimers.push(setTimeout(clearProgressionAnimation,4600));
 }
 
+function showRule(rule){
+  const board=document.querySelector('#learnBoard');if(!board)return;board.querySelectorAll('.teaching-highlight').forEach(el=>el.classList.remove('teaching-highlight'));const strings=rule==='e-strings'?[0,5]:rule==='octaves'?[5,4,3,2]:[2,0];strings.forEach(s=>board.querySelectorAll(`[data-target="true"][data-string="${s}"]`).forEach(cell=>cell.classList.add('teaching-highlight')));board.dataset.teachingRule=rule;
+}
+function clearRule(){const board=document.querySelector('#learnBoard');if(!board)return;board.querySelectorAll('.teaching-highlight').forEach(el=>el.classList.remove('teaching-highlight'));delete board.dataset.teachingRule}
+
 document.querySelectorAll('.view-tab[data-view]').forEach(btn=>btn.addEventListener('click',()=>{view=btn.dataset.view;document.querySelectorAll('.view-tab[data-view]').forEach(b=>b.classList.toggle('active',b===btn));document.querySelector('#learnBoard').classList.toggle('anchor-hidden',view==='anchors')}));
 document.querySelector('#traceToggle').addEventListener('click',e=>{traceConnections=!traceConnections;e.currentTarget.classList.toggle('active',traceConnections);e.currentTarget.setAttribute('aria-pressed',traceConnections);document.querySelector('#learnBoard').classList.toggle('connections-off',!traceConnections)});
+document.querySelectorAll('[data-memory]').forEach(button=>button.addEventListener('click',()=>{learnMemory=button.dataset.memory==='hide';document.querySelectorAll('[data-memory]').forEach(item=>{const active=item===button;item.classList.toggle('active',active);item.setAttribute('aria-pressed',active)});buildBoard(document.querySelector('#learnBoard'))}));
+document.querySelectorAll('[data-rule]').forEach(card=>{card.addEventListener('mouseenter',()=>showRule(card.dataset.rule));card.addEventListener('mouseleave',clearRule);card.addEventListener('focus',()=>showRule(card.dataset.rule));card.addEventListener('blur',clearRule)});
 document.querySelector('#resetQuiz').addEventListener('click',resetQuiz);
 document.querySelector('#nextNote').addEventListener('click',()=>{const next=NOTES[(NOTES.indexOf(target)+1)%NOTES.length];setTarget(next);document.querySelector('.picker-panel').scrollIntoView({behavior:'smooth'})});
 document.querySelector('#heroNote').addEventListener('click',()=>document.querySelector('.picker-panel').scrollIntoView({behavior:'smooth'}));
 document.querySelectorAll('#triadQuality button').forEach(btn=>btn.addEventListener('click',()=>{harmonyQuality=btn.dataset.quality;renderTheory()}));
 document.querySelectorAll('#chordMenu button').forEach(btn=>btn.addEventListener('click',()=>{chordType=btn.dataset.chord;renderChordLab()}));
-document.querySelector('#playTriad').addEventListener('click',()=>{playChordAt(idx(target),harmonyQuality);[0,1,2].forEach(i=>animateToneRole(i,i*.04))});
-document.querySelector('#playArpeggio').addEventListener('click',()=>{const def=TRIADS[harmonyQuality],root=60+idx(target);def.intervals.forEach((n,i)=>{playPitch(root+n,i*.42,.75);animateToneRole(i,i*.42)})});
+document.querySelector('#playTriad').addEventListener('click',()=>{playChordAt(idx(target),harmonyQuality);[0,1,2].forEach(i=>{animateToneRole(i,i*.04);animateRoleBoard(i,i*.04)})});
+document.querySelector('#playArpeggio').addEventListener('click',()=>{const def=TRIADS[harmonyQuality],root=60+idx(target);def.intervals.forEach((n,i)=>{playPitch(root+n,i*.42,.75);animateToneRole(i,i*.42);animateRoleBoard(i,i*.42)})});
 document.querySelector('#strumChord').addEventListener('click',()=>playSelectedChord());
 document.querySelector('#playInterval').addEventListener('click',()=>{const root=60+idx(target);playPitch(root,0,.78);playPitch(root+selectedInterval,.035,.72)});
 document.querySelector('#playProgression').addEventListener('click',playCircleProgression);
+document.querySelectorAll('[data-direction]').forEach(button=>button.addEventListener('click',()=>{circleDirection=button.dataset.direction;renderCircle()}));
 document.querySelector('#playMode').addEventListener('click',playSelectedMode);
 setTarget('C');
