@@ -124,7 +124,24 @@ function loadSamples(){
 function bestStringForMidi(midi){let best=5,bestScore=Infinity;STRING_MIDI.forEach((base,s)=>{const fret=midi-base,score=fret>=0&&fret<=12?fret:100+Math.abs(fret);if(score<bestScore){best=s;bestScore=score}});return best}
 
 async function playSample(midi,stringIndex=null,delay=0,velocity=1){
-  const engine=await loadSamples();if(!engine)return;if(engine.ctx.state==='suspended')await engine.ctx.resume();const s=stringIndex??bestStringForMidi(midi),source=engine.ctx.createBufferSource(),gain=engine.ctx.createGain(),at=engine.ctx.currentTime+delay;source.buffer=engine.buffers[s];source.playbackRate.value=Math.pow(2,(midi-STRING_MIDI[s])/12);gain.gain.setValueAtTime(Math.max(.001,.88*velocity),at);gain.gain.exponentialRampToValueAtTime(.001,at+Math.min(4.2,source.buffer.duration/source.playbackRate.value));source.connect(gain).connect(engine.input);source.start(at);
+  const engine=await loadSamples();
+  if(!engine)return;
+  if(engine.ctx.state==='suspended')await engine.ctx.resume();
+  scheduleGuitar(engine,midi,stringIndex,engine.ctx.currentTime+delay,velocity);
+}
+
+function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2){
+  const s=stringIndex??bestStringForMidi(midi);
+  const source=engine.ctx.createBufferSource(), gain=engine.ctx.createGain();
+  source.buffer=engine.buffers[s];
+  source.playbackRate.value=2**((midi-STRING_MIDI[s])/12);
+  const length=Math.min(maxLength,source.buffer.duration/source.playbackRate.value);
+  gain.gain.setValueAtTime(Math.max(.001,.88*velocity),at);
+  gain.gain.exponentialRampToValueAtTime(.001,at+length);
+  source.connect(gain).connect(engine.input);
+  source.start(at);
+  source.stop(at+length);
+  return source;
 }
 
 function playPitch(midi,delay=0,velocity=1){return playSample(midi,null,delay,velocity)}
@@ -353,6 +370,12 @@ const SOLO_SCALES={
   blues:{offsets:[0,3,5,6,7,10],degrees:['1','♭3','4','♭5','5','♭7'],strings:[0,0,1,1,1,2],letters:[0,2,3,4,4,6]}
 };
 const BLUES_FORM=[0,0,0,0,5,5,0,0,7,5,0,0];
+const BLUES_GROOVES={
+  boogie:{bpm:108,description:'A low guitar riff alternates between the fifth and sixth over swung eighth notes.'},
+  slow:{bpm:64,description:'Hear all three subdivisions of each beat, with a slow bass pulse and ringing seventh chords.'},
+  texas:{bpm:116,description:'Hear clipped seventh chords on the swung offbeats against a syncopated bass riff.'},
+  uptown:{bpm:144,description:'Follow a walking bass line, short chord accents on two and four, and a swung cymbal pattern.'}
+};
 const BLUES_LICKS={
   0:[[0,0],[1,1],[2,1.67],[3,2],[4,2.67]],
   5:[[4,0],[3,1],[2,1.67],[2,3]],
@@ -360,6 +383,7 @@ const BLUES_LICKS={
   ending:[[4,0],[2,1],[1,1.67],[0,2]]
 };
 let soloKey, soloScale='major', soloPositions=[], soloTimers=[];
+const backingSources=new Set();
 
 function soloNoteNames(note,scale){
   const letters='CDEFGAB', natural=[0,2,4,5,7,9,11];
@@ -435,10 +459,11 @@ function unlockSoloBonus(note){
   document.querySelector('#bonusStatus').textContent='Soloing lesson unlocked with '+note+'.';
 }
 
-function playSoloNote(index){
+function playSoloNote(index,withSound=true){
   const {string,fret}=soloPositions[index];
   const cell=document.querySelector('#soloBoard [data-string="'+string+'"][data-fret="'+fret+'"]');
-  pluck(string,fret,cell);
+  if(withSound)pluck(string,fret,cell);
+  else vibrateString(cell.closest('.fretboard'),string);
   document.querySelectorAll('#soloBoard .playing').forEach(item=>item.classList.remove('playing'));
   cell.classList.add('playing');
   const scroller=cell.closest('.fretboard-scroll');
@@ -452,9 +477,82 @@ function playSoloNote(index){
 function stopSolo(){
   soloTimers.forEach(clearTimeout);
   soloTimers=[];
+  backingSources.forEach(source=>source.stop());
+  backingSources.clear();
   document.querySelectorAll('#soloBoard .playing,#bluesBars .playing').forEach(item=>item.classList.remove('playing'));
   document.querySelector('#stopBlues').disabled=true;
   document.querySelector('#bluesStatus').textContent='';
+}
+
+function trackBackingSource(source){
+  backingSources.add(source);
+  source.onended=()=>backingSources.delete(source);
+}
+
+function makeBluesDrums(ctx){
+  const makeHit=(length,sample)=>{
+    const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*length),ctx.sampleRate);
+    const data=buffer.getChannelData(0);
+    let previous=0;
+    for(let i=0;i<data.length;i++){
+      const noise=Math.random()*2-1, time=i/ctx.sampleRate;
+      data[i]=sample(time,noise,previous)*Math.min(1,time*1000);
+      previous=noise;
+    }
+    return buffer;
+  };
+  return {
+    kick:makeHit(.22,t=>Math.sin(2*Math.PI*(49*t+1.8*(1-Math.exp(-t*50))))*Math.exp(-t*25)),
+    snare:makeHit(.15,(t,n)=> (n*.65+Math.sin(2*Math.PI*165*t)*.35)*Math.exp(-t*34)),
+    hat:makeHit(.065,(t,n,last)=>(n-last)*.5*Math.exp(-t*72))
+  };
+}
+
+function scheduleBluesBar(engine,groove,root,nextRoot,start,beat){
+  const drums=engine.bluesDrums??=makeBluesDrums(engine.ctx);
+  const guitar=(at,offset,level,length)=>trackBackingSource(
+    scheduleGuitar(engine,root+offset,null,start+at*beat,level,length*beat)
+  );
+  const hit=(voice,at,level)=>{
+    const source=engine.ctx.createBufferSource(), gain=engine.ctx.createGain();
+    source.buffer=drums[voice];
+    gain.gain.value=level;
+    source.connect(gain).connect(engine.input);
+    source.start(start+at*beat);
+    trackBackingSource(source);
+  };
+  const chord=(at,level,length)=>[10,16,19].forEach((offset,i)=>guitar(at+i*.025,offset,level,length));
+  for(let count=0;count<4;count++){
+    const backbeat=count%2===1;
+    hit('hat',count,.09);
+    hit('hat',count+2/3,.065);
+    if(backbeat)hit('snare',count,groove==='slow'?.08:.13);
+    else hit('kick',count,.19);
+    switch(groove){
+      case 'boogie':
+        for(const [timing,level] of [[count,.42],[count+2/3,.25]]){
+          guitar(timing,0,level,.29);
+          guitar(timing,backbeat?9:7,level*.75,.29);
+        }
+        break;
+      case 'slow':
+        hit('hat',count+1/3,.045);
+        guitar(count,backbeat?7:0,.37,.61);
+        if(backbeat)chord(count,.22,.92);
+        break;
+      case 'texas':
+        guitar(count,[0,7,9,7][count],.4,.47);
+        if(backbeat)guitar(count+2/3,5,.23,.22);
+        else chord(count+2/3,.25,.25);
+        break;
+      case 'uptown': {
+        const approach=nextRoot===root ? 9 : (nextRoot-root+11)%12;
+        guitar(count,[0,4,7,approach][count],.37,.75);
+        if(backbeat)chord(count,.23,.29);
+        break;
+      }
+    }
+  }
 }
 
 function playSoloExample(){
@@ -470,37 +568,41 @@ async function playBlues(withLead){
   const timers=soloTimers;
   const engine=getAudio();
   if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
-  await loadSamples();
+  const loaded=await loadSamples();
   if(timers!==soloTimers)return;
-  document.querySelector('#stopBlues').disabled=false;
-  const beat=480, root=48+idx(soloKey);
   const status=document.querySelector('#bluesStatus');
+  if(!loaded){status.textContent='The guitar audio could not load. Try playing again.';return}
+  document.querySelector('#stopBlues').disabled=false;
+  const groove=document.querySelector('#bluesBacking').value;
+  const beat=60/BLUES_GROOVES[groove].bpm;
+  const root=40+(idx(soloKey)-4+12)%12;
+  const startTime=engine.ctx.currentTime+.12;
+  const visualDelay=seconds=>Math.max(0,(startTime+seconds-engine.ctx.currentTime)*1000);
   BLUES_FORM.forEach((offset,bar)=>{
     const start=bar*4*beat;
     const chordRoot=root+offset;
+    const nextRoot=root+(BLUES_FORM[bar+1]??0);
+    scheduleBluesBar(engine,groove,chordRoot,nextRoot,startTime+start,beat);
     const card=document.querySelector('[data-blues-bar="'+bar+'"]');
     timers.push(setTimeout(()=>{
       document.querySelector('#bluesBars .playing')?.classList.remove('playing');
       card.classList.add('playing');
       status.textContent=card.textContent;
-    },start));
-    for(let count=0;count<4;count++){
-      timers.push(setTimeout(()=>{
-        playPitch(chordRoot+(count%2?7:0),0,.34);
-        if(count%2)for(const tone of [4,7,10])playPitch(chordRoot+tone,.025,.16);
-      },start+count*beat));
-    }
+    },visualDelay(start)));
     if(withLead && bar%4!==3){
       const phrase=bar===10 ? BLUES_LICKS.ending : BLUES_LICKS[offset];
       for(const [note,timing] of phrase){
-        timers.push(setTimeout(()=>playSoloNote(note),start+timing*beat+35));
+        const at=start+timing*beat+.035;
+        const {midi,string}=soloPositions[note];
+        trackBackingSource(scheduleGuitar(engine,midi,string,startTime+at,.82,beat*.94));
+        timers.push(setTimeout(()=>playSoloNote(note,false),visualDelay(at)));
       }
     }
   });
   timers.push(setTimeout(()=>{
     stopSolo();
     status.textContent='12 bars complete.';
-  },BLUES_FORM.length*4*beat));
+  },visualDelay(BLUES_FORM.length*4*beat+.25)));
 }
 
 function showRule(rule){
@@ -559,6 +661,10 @@ document.querySelectorAll('[data-solo-scale]').forEach(button=>button.addEventLi
 document.querySelector('#playBlues').addEventListener('click',()=>playBlues(true));
 document.querySelector('#playBluesBacking').addEventListener('click',()=>playBlues(false));
 document.querySelector('#stopBlues').addEventListener('click',stopSolo);
+document.querySelector('#bluesBacking').addEventListener('change',event=>{
+  stopSolo();
+  document.querySelector('#bluesBackingDescription').textContent=BLUES_GROOVES[event.currentTarget.value].description;
+});
 document.querySelector('#playMode').addEventListener('click',playSelectedMode);
 setTarget('C');
 try{

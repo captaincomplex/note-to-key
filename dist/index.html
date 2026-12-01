@@ -238,6 +238,16 @@
           <h3>Play over a 12-bar blues</h3>
           <p>Use the minor blues scale over this dominant-seventh blues. The ♭3 rubs against the chord’s major third, a familiar blues sound. Use ♭5 as a passing note. Play 4–♭5–5 and listen to how the tension eases on 5.</p>
           <p>Count four beats per bar. Repeat your lick over I7, then try landing on scale degree 4 when IV7 arrives. Over V7, try ending on 5. Those notes are the roots of the chords underneath. Leave gaps so you can hear the chord changes.</p>
+          <div class="backing-picker">
+            <label for="bluesBacking">Backing groove</label>
+            <select id="bluesBacking" aria-describedby="bluesBackingDescription">
+              <option value="boogie">Boogie shuffle · 108 BPM</option>
+              <option value="slow">Slow blues · 64 BPM</option>
+              <option value="texas">Texas shuffle · 116 BPM</option>
+              <option value="uptown">Uptown swing · 144 BPM</option>
+            </select>
+            <p id="bluesBackingDescription">A low guitar riff alternates between the fifth and sixth over swung eighth notes.</p>
+          </div>
           <div id="bluesBars" class="blues-bars" aria-label="12-bar blues chord order"></div>
           <div class="interval-actions"><button class="action-primary" id="playBlues">Hear the blues example</button><button class="action-secondary" id="playBluesBacking">Play backing only</button><button class="action-secondary" id="stopBlues" disabled>Stop</button></div>
           <p id="bluesStatus" role="status"></p>
