@@ -376,12 +376,20 @@ const BLUES_GROOVES={
   texas:{bpm:116,description:'Hear clipped seventh chords on the swung offbeats against a syncopated bass riff.'},
   uptown:{bpm:144,description:'Follow a walking bass line, short chord accents on two and four, and a swung cymbal pattern.'}
 };
-const BLUES_LICKS={
-  0:[[0,0],[1,1],[2,1.67],[3,2],[4,2.67]],
-  5:[[4,0],[3,1],[2,1.67],[2,3]],
-  7:[[5,0],[4,1],[3,2],[4,2.67]],
-  ending:[[4,0],[2,1],[1,1.67],[0,2]]
+// Each entry is a semitone offset from the tonic and its onset in beats.
+const SOLO_LICKS={
+  grace:{bpm:120,notes:[[-5,0],[0,1],[4,3],[0,3.5],[4,4],[2,6],[0,7]],end:9},
+  country:{bpm:104,notes:[[4,0],[7,.5],[9,1],[7,1.5],[4,2],[2,2.5],[0,3]],end:4.5},
+  walkUp:{bpm:96,notes:[[0,0],[3,2/3],[5,1],[6,1+2/3],[7,2]],end:3.5},
+  answer:{bpm:96,notes:[[10,0],[7,2/3],[5,1],[3,1+2/3],[0,2]],end:3.5}
 };
+const BLUES_LEAD=[
+  SOLO_LICKS.walkUp.notes,SOLO_LICKS.answer.notes,SOLO_LICKS.walkUp.notes,[],
+  [[7,0],[6,2/3],[5,1],[3,2],[5,3]],[[3,0],[5,2/3],[7,1],[5,2]],
+  SOLO_LICKS.walkUp.notes,[],
+  [[10,0],[7,2/3],[5,1],[6,1+2/3],[7,2]],[[7,0],[6,2/3],[5,1],[3,2],[5,3]],
+  SOLO_LICKS.answer.notes,[]
+];
 let soloKey, soloScale='major', soloPositions=[], soloTimers=[];
 const backingSources=new Set();
 
@@ -459,11 +467,9 @@ function unlockSoloBonus(note){
   document.querySelector('#bonusStatus').textContent='Soloing lesson unlocked with '+note+'.';
 }
 
-function playSoloNote(index,withSound=true){
-  const {string,fret}=soloPositions[index];
+function highlightSoloPosition({string,fret},duration=.3){
   const cell=document.querySelector('#soloBoard [data-string="'+string+'"][data-fret="'+fret+'"]');
-  if(withSound)pluck(string,fret,cell);
-  else vibrateString(cell.closest('.fretboard'),string);
+  vibrateString(cell.closest('.fretboard'),string);
   document.querySelectorAll('#soloBoard .playing').forEach(item=>item.classList.remove('playing'));
   cell.classList.add('playing');
   const scroller=cell.closest('.fretboard-scroll');
@@ -471,7 +477,7 @@ function playSoloNote(index,withSound=true){
   if(noteBounds.left<bounds.left||noteBounds.right>bounds.right){
     scroller.scrollLeft+=noteBounds.left-bounds.left-18;
   }
-  soloTimers.push(setTimeout(()=>cell.classList.remove('playing'),300));
+  soloTimers.push(setTimeout(()=>cell.classList.remove('playing'),duration*1000));
 }
 
 function stopSolo(){
@@ -555,12 +561,44 @@ function scheduleBluesBar(engine,groove,root,nextRoot,start,beat){
   }
 }
 
-function playSoloExample(){
-  stopSolo();
-  playChordAt(idx(soloKey),'major');
-  [[0,260],[1,560],[2,860],[3,1760],[2,2060],[1,2360],[0,2660]].forEach(([index,delay])=>{
-    soloTimers.push(setTimeout(()=>playSoloNote(index),delay));
+function getLickPositions(notes){
+  const base=soloPositions[0];
+  const raiseOctave=notes.some(([offset])=>base.midi+offset<STRING_MIDI[5]);
+  let previous=base;
+  return notes.map(([offset])=>{
+    const patternNote=soloPositions.find(pos=>pos.midi===base.midi+offset);
+    if(patternNote&&!raiseOctave){
+      previous=patternNote;
+      return previous;
+    }
+    const midi=base.midi+offset+(raiseOctave?12:0);
+    const options=STRING_MIDI.map((open,string)=>({midi,string,fret:midi-open}))
+      .filter(pos=>pos.fret>=0&&pos.fret<=12);
+    const distance=pos=>Math.abs(pos.fret-base.fret)+Math.abs(pos.fret-previous.fret)+Math.abs(pos.string-previous.string);
+    previous=options.sort((a,b)=>distance(a)-distance(b))[0];
+    return previous;
   });
+}
+
+function scheduleSoloPhrase(engine,notes,end,start,beat){
+  const positions=getLickPositions(notes);
+  notes.forEach(([,onset],i)=>{
+    const duration=((notes[i+1]?.[1]??end)-onset)*beat;
+    const position=positions[i], at=start+onset*beat;
+    trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at,.82,duration));
+    soloTimers.push(setTimeout(()=>highlightSoloPosition(position,duration*.9),Math.max(0,(at-engine.ctx.currentTime)*1000)));
+  });
+}
+
+async function playLick(name){
+  stopSolo();
+  const timers=soloTimers;
+  const engine=getAudio();
+  if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
+  const loaded=await loadSamples();
+  if(!loaded||timers!==soloTimers)return;
+  const {bpm,notes,end}=SOLO_LICKS[name];
+  scheduleSoloPhrase(engine,notes,end,engine.ctx.currentTime+.08,60/bpm);
 }
 
 async function playBlues(withLead){
@@ -589,14 +627,8 @@ async function playBlues(withLead){
       card.classList.add('playing');
       status.textContent=card.textContent;
     },visualDelay(start)));
-    if(withLead && bar%4!==3){
-      const phrase=bar===10 ? BLUES_LICKS.ending : BLUES_LICKS[offset];
-      for(const [note,timing] of phrase){
-        const at=start+timing*beat+.035;
-        const {midi,string}=soloPositions[note];
-        trackBackingSource(scheduleGuitar(engine,midi,string,startTime+at,.82,beat*.94));
-        timers.push(setTimeout(()=>playSoloNote(note,false),visualDelay(at)));
-      }
+    if(withLead && BLUES_LEAD[bar].length){
+      scheduleSoloPhrase(engine,BLUES_LEAD[bar],3.85,startTime+start+.025,beat);
     }
   });
   timers.push(setTimeout(()=>{
@@ -653,7 +685,7 @@ document.querySelector('#playProgression').addEventListener('click',playCirclePr
 document.querySelectorAll('[data-direction]').forEach(button=>button.addEventListener('click',()=>{clearProgressionAnimation();circleDirection=button.dataset.direction;renderCircle()}));
 document.querySelector('#playFifths').addEventListener('click',playWheel);
 document.querySelector('#playFourths').addEventListener('click',playWheel);
-document.querySelector('#playSolo').addEventListener('click',playSoloExample);
+document.querySelectorAll('[data-lick]').forEach(button=>button.addEventListener('click',()=>playLick(button.dataset.lick)));
 document.querySelectorAll('[data-solo-scale]').forEach(button=>button.addEventListener('click',()=>{
   soloScale=button.dataset.soloScale;
   renderSoloScale();
