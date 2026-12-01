@@ -82,3 +82,20 @@ footer{background:var(--paper);color:var(--ink);padding:76px 0}.footer-inner{dis
 .mode-note.possible{background:#cbd1d5;color:#28313a;opacity:.32;box-shadow:none}.possible-cell{background:rgba(255,255,255,.035)}.mode-board .possible-cell .mode-note:hover,.mode-board .possible-cell .mode-note:focus-visible{opacity:.72}.circle-wrap svg{transition:opacity .16s ease}
 @media(max-width:860px){.learn .board-toolbar{grid-template-columns:1fr}.learn .memory-control{width:100%}.learn .memory-control button{flex:1;min-height:44px}.learn .view-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.learn .view-tab{padding-inline:8px}.learn .trace-tab{grid-column:1/-1}.chord-stage{min-height:0}.voicing-panel{border-left:0;border-top:1px solid #33404c;padding:26px 0 0}.voicing-panel .voicing-visual{min-height:150px;padding-top:12px}.relationship-lab{margin-top:18px;padding-top:26px}.relationship-heading{margin-bottom:0}.chord-reason{margin-top:18px}}
 @media(max-width:520px){.chord-actions{display:grid;grid-template-columns:1fr}.chord-actions button{width:100%}.voicing-panel .chord-use{font-size:14px}.voicing-panel .voicing-visual{min-height:130px}.voice-bar{max-height:125px}.relationship-heading h3{font-size:42px}.learn .view-tab{font-size:12px}}
+.triad-toolbar.board-toolbar{height:auto;min-height:66px;gap:12px;flex-wrap:wrap;padding-block:12px}
+.triad-toolbar .board-hint{color:#b4bbc2;font-size:.875rem}
+.fourths-lesson{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.fourths-lesson p{color:#c4cbd1;line-height:1.5}
+#fourthsSequence{color:var(--acid);font-weight:800;margin:0 0 12px}
+#fourthsStatus{min-height:3em;margin-bottom:0}
+.bonus-section{padding-block:48px 88px;border-top:1px solid var(--line)}
+.bonus-section h2{max-width:24ch;font-size:clamp(2rem,5vw,3.5rem);letter-spacing:-.035em}
+.bonus-section p,.bonus-section ol{max-width:65ch;color:#bdc6cf;line-height:1.65}
+.bonus-section li+li{margin-top:8px}
+.bonus-section .solo-status{color:var(--acid)}
+.solo-notes{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.solo-notes button{flex:1 1 110px;min-height:58px;text-align:left;padding:10px 12px;border:1px solid #465361;background:#151d27;color:var(--paper);cursor:pointer}
+.solo-notes strong,.solo-notes span{display:block}
+.solo-notes span{margin-top:4px;font-size:.875rem}
+.solo-notes button.playing{background:var(--acid);color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.circle-segment.playing{animation:none;transform:none;filter:none}}

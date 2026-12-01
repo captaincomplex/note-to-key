@@ -98,7 +98,7 @@
         <div class="hear-actions"><button class="action-primary" id="playTriad">▶ Play chord</button><button class="action-secondary" id="playArpeggio">Play one by one</button></div>
       </div>
       <div class="board-card interval-card">
-        <div class="board-toolbar"><div class="interval-legend"><span><i class="role-dot root"></i>Root</span><span><i class="role-dot third"></i>Third</span><span><i class="role-dot fifth"></i>Fifth</span></div><span class="board-hint">Tap any tone to hear its role</span></div>
+        <div class="board-toolbar triad-toolbar"><div class="interval-legend"><span><i class="role-dot root"></i>Root</span><span><i class="role-dot third"></i>Third</span><span><i class="role-dot fifth"></i>Fifth</span></div><span class="board-hint" id="triadFingering" role="status"></span></div>
         <div class="fretboard-scroll"><div id="intervalBoard" class="fretboard role-board" aria-label="Root third and fifth fretboard"></div></div>
       </div>
       <div class="lesson-cards"><article><span>ROOT / 1</span><h3>Home</h3><p>The note the chord is named after. Everything is heard in relation to it.</p></article><article><span>THIRD / 3 or ♭3</span><h3>Mood</h3><p>Major thirds feel open; minor thirds pull inward. One fret changes the colour.</p></article><article><span>FIFTH / 5 or ♭5</span><h3>Frame</h3><p>The perfect fifth sounds stable. Flatten it and the chord becomes diminished.</p></article></div>
@@ -153,6 +153,11 @@
           <button class="action-primary wide" id="playProgression">▶ Play I – IV – V – I</button>
           <div class="function-grid"><article><b>I · home</b><p>The key’s centre. A progression can begin or finish here.</p></article><article><b>IV · departure</b><p>One step counter-clockwise. It opens the harmony without losing the key.</p></article><article><b>V · pull</b><p>One step clockwise. Its leading tone presses back towards I.</p></article></div>
           <p class="circle-reading" id="circleReading"><b>Clockwise travels by fifths.</b> Read the same wheel counter-clockwise and each move is a fourth. These are inverse views of the same key relationships.</p>
+          <div id="fourthsLesson" class="fourths-lesson" hidden>
+            <p id="fourthsSequence"></p>
+            <button class="action-secondary" id="playFourths">Play the fourths</button>
+            <p id="fourthsStatus" role="status"></p>
+          </div>
         </div>
       </div>
     </section>
@@ -199,6 +204,22 @@
           <span class="result-mark">✓</span><div><small>PATTERN LOCKED IN</small><h3>You found every <span data-note>C</span>.</h3><p id="resultDetail"></p></div><button id="nextNote">Choose another note →</button>
         </div>
       </div>
+    </section>
+
+    <section class="bonus-section wrap" id="bonus" aria-labelledby="bonusTitle">
+      <h2 id="bonusTitle">Bonus: How to start soloing</h2>
+      <p id="bonusLocked">Find every <b data-note>C</b> in the quiz above to unlock this lesson.</p>
+      <div id="bonusLesson" hidden>
+        <p>Try the <strong id="bonusKey">C</strong> major pentatonic over a major chord with the same root. It uses five notes from the major scale: 1, 2, 3, 5 and 6.</p>
+        <div class="solo-notes" id="soloNotes" role="group" aria-label="Play the pentatonic notes"></div>
+        <ol>
+          <li>Start with three notes. Play 1–2–3 and leave a beat of silence.</li>
+          <li>Answer with 5–3–2–1. Let the root ring so you can hear where the phrase settles.</li>
+          <li>Repeat the phrase with a different rhythm. Hold a note longer or move the pause before adding more notes.</li>
+        </ol>
+        <button class="action-primary" id="playSolo">Hear the example phrase</button>
+      </div>
+      <p class="solo-status" id="bonusStatus" role="status"></p>
     </section>
 
     <footer>
