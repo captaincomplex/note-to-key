@@ -130,12 +130,26 @@ async function playSample(midi,stringIndex=null,delay=0,velocity=1){
   scheduleGuitar(engine,midi,stringIndex,engine.ctx.currentTime+delay,velocity);
 }
 
-function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2){
+function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2,technique){
   const s=stringIndex??bestStringForMidi(midi);
   const source=engine.ctx.createBufferSource(), gain=engine.ctx.createGain();
   source.buffer=engine.buffers[s];
   source.playbackRate.value=2**((midi-STRING_MIDI[s])/12);
   const length=Math.min(maxLength,source.buffer.duration/source.playbackRate.value);
+  if(technique==='bend'||technique==='nudge'){
+    const cents=technique==='bend'?200:45;
+    source.detune.setValueAtTime(0,at);
+    source.detune.linearRampToValueAtTime(cents,at+length*.32);
+    if(technique==='bend'){
+      source.detune.setValueAtTime(cents,at+length*.64);
+      source.detune.linearRampToValueAtTime(0,at+length*.92);
+    }
+  }else if(technique==='vibrato'){
+    source.detune.setValueAtTime(0,at);
+    for(let i=1;i*.085<length;i++){
+      source.detune.linearRampToValueAtTime(i%2?22:0,at+i*.085);
+    }
+  }
   gain.gain.setValueAtTime(Math.max(.001,.88*velocity),at);
   gain.gain.exponentialRampToValueAtTime(.001,at+length);
   source.connect(gain).connect(engine.input);
@@ -376,13 +390,17 @@ const BLUES_GROOVES={
   texas:{bpm:116,description:'Hear clipped seventh chords on the swung offbeats against a syncopated bass riff.'},
   uptown:{bpm:144,description:'Follow a walking bass line, short chord accents on two and four, and a swung cymbal pattern.'}
 };
-// Each entry is a semitone offset from the tonic and its onset in beats.
+// Each entry gives a semitone offset, onset in beats and optional articulation.
 const SOLO_LICKS={
-  grace:{bpm:120,notes:[[-5,0],[0,1],[4,3],[0,3.5],[4,4],[2,6],[0,7]],end:9},
-  country:{bpm:104,notes:[[4,0],[7,.5],[9,1],[7,1.5],[4,2],[2,2.5],[0,3]],end:4.5},
-  walkUp:{bpm:96,notes:[[0,0],[3,2/3],[5,1],[6,1+2/3],[7,2]],end:3.5},
-  answer:{bpm:96,notes:[[10,0],[7,2/3],[5,1],[3,1+2/3],[0,2]],end:3.5}
+  majorBend:{bpm:96,notes:[[4,0],[2,1,'bend'],[0,2.75,'vibrato']],end:4.5},
+  tremolo:{bpm:105,notes:[[2,0],[4,.5],[7,1,'tremolo'],[9,3],[7,3.5,'vibrato']],end:5},
+  walkUp:{bpm:96,notes:[[0,0],[3,2/3],[5,1,'bend'],[0,2.75]],end:3.5},
+  answer:{bpm:96,notes:[[10,0],[7,2/3],[5,1],[3,1+2/3],[0,2,'vibrato']],end:3.5}
 };
+const TECHNIQUE_LABELS={bend:'Whole-step bend, hold and release',vibrato:'Finger vibrato',tremolo:'Tremolo picking · alternate down and up'};
+const ROCK_PICKUP=[
+  [[4,2]],[[4,5,'nudge'],[3,0]],[[4,2]],[[4,5,'nudge'],[3,0]],[[5,0],[4,7],[3,9]]
+];
 const BLUES_LEAD=[
   SOLO_LICKS.walkUp.notes,SOLO_LICKS.answer.notes,SOLO_LICKS.walkUp.notes,[],
   [[7,0],[6,2/3],[5,1],[3,2],[5,3]],[[3,0],[5,2/3],[7,1],[5,2]],
@@ -467,11 +485,12 @@ function unlockSoloBonus(note){
   document.querySelector('#bonusStatus').textContent='Soloing lesson unlocked with '+note+'.';
 }
 
-function highlightSoloPosition({string,fret},duration=.3){
+function highlightSoloPosition({string,fret},duration=.3,technique){
   const cell=document.querySelector('#soloBoard [data-string="'+string+'"][data-fret="'+fret+'"]');
   vibrateString(cell.closest('.fretboard'),string);
   document.querySelectorAll('#soloBoard .playing').forEach(item=>item.classList.remove('playing'));
   cell.classList.add('playing');
+  document.querySelector('#soloTechnique').textContent=TECHNIQUE_LABELS[technique]??'';
   const scroller=cell.closest('.fretboard-scroll');
   const bounds=scroller.getBoundingClientRect(), noteBounds=cell.getBoundingClientRect();
   if(noteBounds.left<bounds.left||noteBounds.right>bounds.right){
@@ -485,6 +504,8 @@ function stopSolo(){
   soloTimers=[];
   backingSources.forEach(source=>source.stop());
   backingSources.clear();
+  document.querySelectorAll('.riff-steps .playing').forEach(step=>step.classList.remove('playing'));
+  document.querySelector('#soloTechnique').textContent='';
   document.querySelectorAll('#soloBoard .playing,#bluesBars .playing').forEach(item=>item.classList.remove('playing'));
   document.querySelector('#stopBlues').disabled=true;
   document.querySelector('#bluesStatus').textContent='';
@@ -563,17 +584,19 @@ function scheduleBluesBar(engine,groove,root,nextRoot,start,beat){
 
 function getLickPositions(notes){
   const base=soloPositions[0];
-  const raiseOctave=notes.some(([offset])=>base.midi+offset<STRING_MIDI[5]);
+  const raiseOctave=notes.some(([offset,,technique])=>
+    base.midi+offset<=STRING_MIDI[5] && (base.midi+offset<STRING_MIDI[5]||technique==='vibrato'||technique==='bend'));
   let previous=base;
-  return notes.map(([offset])=>{
+  return notes.map(([offset,,technique])=>{
+    const needsFretted=technique==='bend'||technique==='vibrato';
     const patternNote=soloPositions.find(pos=>pos.midi===base.midi+offset);
-    if(patternNote&&!raiseOctave){
+    if(patternNote&&!raiseOctave&&(!needsFretted||patternNote.fret>0)){
       previous=patternNote;
       return previous;
     }
     const midi=base.midi+offset+(raiseOctave?12:0);
     const options=STRING_MIDI.map((open,string)=>({midi,string,fret:midi-open}))
-      .filter(pos=>pos.fret>=0&&pos.fret<=12);
+      .filter(pos=>pos.fret>=(needsFretted?1:0)&&pos.fret<=12);
     const distance=pos=>Math.abs(pos.fret-base.fret)+Math.abs(pos.fret-previous.fret)+Math.abs(pos.string-previous.string);
     previous=options.sort((a,b)=>distance(a)-distance(b))[0];
     return previous;
@@ -582,11 +605,18 @@ function getLickPositions(notes){
 
 function scheduleSoloPhrase(engine,notes,end,start,beat){
   const positions=getLickPositions(notes);
-  notes.forEach(([,onset],i)=>{
+  notes.forEach(([,onset,technique],i)=>{
     const duration=((notes[i+1]?.[1]??end)-onset)*beat;
     const position=positions[i], at=start+onset*beat;
-    trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at,.82,duration));
-    soloTimers.push(setTimeout(()=>highlightSoloPosition(position,duration*.9),Math.max(0,(at-engine.ctx.currentTime)*1000)));
+    if(technique==='tremolo'){
+      const subdivision=beat/4;
+      for(let pick=0;pick*subdivision<duration-.01;pick++){
+        trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at+pick*subdivision,pick%2?.61:.79,subdivision*.9));
+      }
+    }else{
+      trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at,.82,duration,technique));
+    }
+    soloTimers.push(setTimeout(()=>highlightSoloPosition(position,duration*.9,technique),Math.max(0,(at-engine.ctx.currentTime)*1000)));
   });
 }
 
@@ -599,6 +629,27 @@ async function playLick(name){
   if(!loaded||timers!==soloTimers)return;
   const {bpm,notes,end}=SOLO_LICKS[name];
   scheduleSoloPhrase(engine,notes,end,engine.ctx.currentTime+.08,60/bpm);
+}
+
+async function playRockPickup(){
+  stopSolo();
+  const timers=soloTimers;
+  const engine=getAudio();
+  if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
+  if(!await loadSamples()||timers!==soloTimers)return;
+  const steps=[...document.querySelectorAll('.riff-steps span')];
+  const start=engine.ctx.currentTime+.08, eighth=60/92/2;
+  ROCK_PICKUP.forEach((notes,i)=>{
+    const at=start+i*eighth;
+    const length=i===ROCK_PICKUP.length-1 ? .92 : eighth*.94;
+    notes.forEach(([string,fret,technique],voice)=>{
+      trackBackingSource(scheduleGuitar(engine,STRING_MIDI[string]+fret,string,at+voice*.008,.78/Math.sqrt(notes.length),length,technique));
+    });
+    timers.push(setTimeout(()=>{
+      steps.forEach((step,j)=>step.classList.toggle('playing',i===j));
+    },Math.max(0,(at-engine.ctx.currentTime)*1000)));
+    if(i===ROCK_PICKUP.length-1)timers.push(setTimeout(()=>steps[i].classList.remove('playing'),Math.max(0,(at+length-engine.ctx.currentTime)*1000)));
+  });
 }
 
 async function playBlues(withLead){
@@ -686,6 +737,7 @@ document.querySelectorAll('[data-direction]').forEach(button=>button.addEventLis
 document.querySelector('#playFifths').addEventListener('click',playWheel);
 document.querySelector('#playFourths').addEventListener('click',playWheel);
 document.querySelectorAll('[data-lick]').forEach(button=>button.addEventListener('click',()=>playLick(button.dataset.lick)));
+document.querySelector('#playRockRiff').addEventListener('click',playRockPickup);
 document.querySelectorAll('[data-solo-scale]').forEach(button=>button.addEventListener('click',()=>{
   soloScale=button.dataset.soloScale;
   renderSoloScale();

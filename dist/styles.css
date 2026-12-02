@@ -123,4 +123,10 @@ footer{background:var(--paper);color:var(--ink);padding:76px 0}.footer-inner{dis
 .solo-licks div{padding:12px 0;border-top:1px solid var(--line)}
 .solo-licks button{min-height:44px;text-align:left}
 .solo-licks dd{margin:8px 0 0;color:#bdc6cf;line-height:1.5}
+#soloTechnique{display:block;min-height:1.5em;margin:10px 0 0}
+.riff-lesson{padding-top:24px;border-top:1px solid var(--line)}
+.riff-steps{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0;max-width:800px}
+.riff-steps span{flex:1 1 120px;border:1px solid #566677;padding:8px 10px;color:#bdc6cf;line-height:1.45;font-size:.875rem}
+.riff-steps b{display:block;color:var(--paper)}
+.riff-steps .playing,.riff-steps .playing b{background:var(--acid);color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.circle-segment.playing{animation:none;transform:none;filter:none}}
