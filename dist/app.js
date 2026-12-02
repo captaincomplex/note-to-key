@@ -1,4 +1,5 @@
 const NOTES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const RIFF_SLIDE_SECONDS=.06;
 const CHROMATIC=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const OPEN=['E','B','G','D','A','E'];
 const OPEN_SEMITONES=[4,11,7,2,9,4];
@@ -177,7 +178,7 @@ function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2,techni
     }
   }else if(technique==='slide'){
     source.detune.setValueAtTime(-200,at);
-    source.detune.linearRampToValueAtTime(0,at+Math.min(.055,length*.45));
+    source.detune.linearRampToValueAtTime(0,at+RIFF_SLIDE_SECONDS);
   }else if(technique==='vibrato'){
     source.detune.setValueAtTime(0,at);
     for(let i=1;i*.085<length;i++){
@@ -449,14 +450,16 @@ const SOLO_LICKS={
 const TECHNIQUE_LABELS={bend:'Whole-step bend, hold and release',vibrato:'Finger vibrato',tremolo:'Tremolo picking · alternate down and up'};
 const RIFF_D=[[4,5,'nudge'],[3,0]];
 const RIFF_E5=[[4,7],[3,9]];
-// Beats measured from the first fretted pickup note. The chord arrives at the barline.
+const RIFF_E_MAJOR=[...RIFF_E5,[2,9],[1,9]];
+const RIFF_SLIDE_FROM=5;
+// Beat zero is the slide's landing on B. The first chord is the next bar's downbeat.
 const ROCK_INTRO=[
-  {beat:0,length:.25,notes:[[4,7,'slide']],label:'Slide from A-string fret 5 to fret 7'},
-  {beat:.25,length:.5,notes:RIFF_D,label:'Hold the doubled D across the beat'},
-  {beat:.75,length:.25,notes:[[4,7]],label:'A-string fret 7'},
-  {beat:1,length:.5,notes:RIFF_D,label:'D doubled, with a slight bend'},
+  {beat:0,length:.25,notes:[[5,7,'slide']],label:'B · low E string, fret 7'},
+  {beat:.25,length:.5,notes:RIFF_D,label:'D · A string fret 5 and open D, held across the beat'},
+  {beat:.75,length:.25,notes:[[5,7]],label:'B · back to fret 7 on the low E string'},
+  {beat:1,length:.5,notes:RIFF_D,label:'D · bend the fretted note slightly against the open string'},
   ...Array.from({length:4},(_,beat)=>[
-    {beat:1.5+beat,length:.24,notes:RIFF_E5,label:'Beat '+(beat+1)+' · E5 accent'},
+    {beat:1.5+beat,length:.24,notes:beat===0?RIFF_E_MAJOR:RIFF_E5,label:beat===0?'Beat 1 · E major accent':'Beat '+(beat+1)+' · E5'},
     ...[.25,.5,.75].map((sub,i)=>({beat:1.5+beat+sub,length:.18,notes:[[5,0,'muted']],label:'Palm-muted low E '+(i+1)+' of 3'}))
   ]).flat()
 ];
@@ -553,6 +556,8 @@ function renderSoloScale(){
 function buildRiffBoard(){
   const board=document.querySelector('#riffBoard');
   const positions=new Set(ROCK_INTRO.flatMap(step=>step.notes.map(([s,f])=>keyFor(s,f))));
+  positions.add(keyFor(5,RIFF_SLIDE_FROM));
+  const roles={E:'1',B:'5',D:'♭7','G♯':'3',A:'4'};
   for(let s=0;s<6;s++)for(let f=0;f<=9;f++){
     const isRiffNote=positions.has(keyFor(s,f));
     const cell=document.createElement(isRiffNote?'button':'div');
@@ -561,7 +566,7 @@ function buildRiffBoard(){
     cell.dataset.fret=f;
     if(s===0&&f)cell.innerHTML='<span class="fret-num">'+f+'</span>';
     else if(isRiffNote){
-      const note=noteAt(s,f), role=note==='E'?'1':note==='B'?'5':'♭7';
+      const pitch=noteAt(s,f), note=pitch==='A♭'?'G♯':pitch, role=roles[note];
       cell.type='button';
       cell.setAttribute('aria-label',note+', string '+(s+1)+', '+(f?'fret '+f:'open'));
       cell.innerHTML='<span class="solo-dot suggested '+(role==='1'?'solo-root':'')+'"><b>'+note+'</b><small>'+role+'</small></span>';
@@ -749,15 +754,10 @@ async function playRockPickup(bpm){
   if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
   const loaded=await loadElectricSamples();
   if(timers!==soloTimers)return;
-  if(!loaded){document.querySelector('#soloTechnique').textContent='Electric guitar audio could not load. Try again.';return}
   const status=document.querySelector('#riffStatus');
-  const start=engine.ctx.currentTime+.08, beatSeconds=60/bpm;
-  ROCK_INTRO.forEach(({notes,beat,length,label})=>{
-    const at=start+beat*beatSeconds;
-    notes.forEach(([string,fret,technique],voice)=>{
-      const level=technique==='muted'?.45:notes===RIFF_E5?.9:.72;
-      trackBackingSource(scheduleGuitar(engine,STRING_MIDI[string]+fret,string,at+voice*.005,level/Math.sqrt(notes.length),length*beatSeconds,technique,true));
-    });
+  if(!loaded){status.textContent='Electric guitar audio could not load. Try again.';return}
+  const start=engine.ctx.currentTime+.16, beatSeconds=60/bpm;
+  const highlight=(notes,label,at)=>{
     timers.push(setTimeout(()=>{
       document.querySelectorAll('#riffBoard .playing,.circle-segment.riff-playing').forEach(el=>el.classList.remove('playing','riff-playing'));
       for(const [string,fret] of notes){
@@ -766,6 +766,18 @@ async function playRockPickup(bpm){
       }
       status.textContent=label;
     },Math.max(0,(at-engine.ctx.currentTime)*1000)));
+  };
+  ROCK_INTRO.forEach(({notes,beat,length,label})=>{
+    const at=start+beat*beatSeconds;
+    const slide=notes[0][2]==='slide';
+    const sustain=length*beatSeconds;
+    const leadIn=slide?RIFF_SLIDE_SECONDS:0;
+    if(slide)highlight([[5,RIFF_SLIDE_FROM]],'Low E string · slide from fret 5 to fret 7',at-leadIn);
+    notes.forEach(([string,fret,technique],voice)=>{
+      const level=technique==='muted'?.45:notes===RIFF_E_MAJOR?1:notes===RIFF_E5?.9:.72;
+      trackBackingSource(scheduleGuitar(engine,STRING_MIDI[string]+fret,string,at-leadIn+voice*.005,level/Math.sqrt(notes.length),sustain+leadIn,technique,true));
+    });
+    highlight(notes,label,at);
   });
   timers.push(setTimeout(stopSolo,Math.max(0,(start+5.5*beatSeconds-engine.ctx.currentTime)*1000)));
 }
@@ -856,7 +868,7 @@ document.querySelector('#playFifths').addEventListener('click',playWheel);
 document.querySelector('#playFourths').addEventListener('click',playWheel);
 document.querySelectorAll('[data-lick]').forEach(button=>button.addEventListener('click',()=>playLick(button.dataset.lick)));
 buildRiffBoard();
-document.querySelector('#playRockRiff').addEventListener('click',()=>playRockPickup(90));
+document.querySelector('#playRockRiff').addEventListener('click',()=>playRockPickup(89));
 document.querySelector('#playRockSlow').addEventListener('click',()=>playRockPickup(60));
 document.querySelector('#riffCircle').addEventListener('click',()=>{
   showRiffRelation=true;
