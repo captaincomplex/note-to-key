@@ -125,10 +125,20 @@ footer{background:var(--paper);color:var(--ink);padding:76px 0}.footer-inner{dis
 .solo-licks dd{margin:8px 0 0;color:#bdc6cf;line-height:1.5}
 #soloTechnique{display:block;min-height:1.5em;margin:10px 0 0}
 .riff-lesson{padding-top:24px;border-top:1px solid var(--line)}
-.riff-steps{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0;max-width:800px}
-.riff-steps span{flex:1 1 120px;border:1px solid #566677;padding:8px 10px;color:#bdc6cf;line-height:1.45;font-size:.875rem}
-.riff-steps b{display:block;color:var(--paper)}
-.riff-steps .playing,.riff-steps .playing b{background:var(--acid);color:var(--ink)}
+.riff-lesson a{color:var(--cyan);text-underline-offset:3px}
+.riff-lesson .interval-actions{align-items:center}
+.riff-lesson h4{font-size:1.15rem;margin:24px 0 0}
+.riff-status{min-height:1.65em}
+#riffBoard .playing .solo-dot{outline:3px solid white;outline-offset:2px}
+#riffBoard button{cursor:pointer}
+#riffBoard{grid-template-columns:36px repeat(9,minmax(0,1fr));min-width:310px}
+#riffBoard .cell{background:transparent;border-right:1px solid rgba(52,36,24,.42)}
+#riffBoard .cell::after{display:block}
+#riffBoard .cell[data-fret="0"]{background:#111923;color:var(--paper);border-right:4px solid var(--paper)}
+#riffBoard .cell[data-fret="0"]::after{display:none}
+@media(max-width:520px){#riffBoard .solo-dot{width:24px;height:24px;font-size:.62rem}#riffBoard .solo-dot small{font-size:.55rem}.riff-lesson .fretboard-scroll{padding-inline:8px}}
+.circle-segment.riff-playing .circle-major{stroke:var(--coral);stroke-width:5}
+.circle-segment.riff-relation .circle-major{stroke:var(--cyan);stroke-width:4}
 .artist-reference{max-width:680px;margin:16px 0 24px;padding:16px;border:1px solid #465361}
 .artist-reference h4{font-size:1.125rem;margin:0}
 .artist-reference .interval-actions{align-items:center;gap:8px 16px}

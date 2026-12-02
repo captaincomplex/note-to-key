@@ -167,6 +167,7 @@
             <button class="action-secondary" id="playFourths">Play all fourths</button>
           </div>
           <p class="wheel-status" id="wheelStatus" role="status"></p>
+          <p class="circle-reading" id="riffWheelLegend" hidden>Whole Lotta Love: E is home. B is its fifth, and D is its flat seventh. The outlined wedges mark B and D.</p>
         </div>
       </div>
     </section>
@@ -267,16 +268,18 @@
           <p id="bluesStatus" role="status"></p>
         </div>
         <div class="solo-guide riff-lesson">
-          <h3>“Whole Lotta Love” pickup</h3>
-          <p>This short Led Zeppelin riff example is in the original key of E. Play A-string fret 5 and the open D together. Bend only the fretted D slightly sharp to hear the two strings rub, then land on E5.</p>
-          <div class="riff-steps" role="group" aria-label="Riff fingering in playing order">
-            <span><b>B</b>A string · fret 2</span>
-            <span><b>D + D</b>A string · fret 5, slight bend<br>D string · open</span>
-            <span><b>B</b>A string · fret 2</span>
-            <span><b>D + D</b>A string · fret 5, slight bend<br>D string · open</span>
-            <span><b>E5</b>Low E · open<br>A string · fret 7<br>D string · fret 9</span>
+          <h3>“Whole Lotta Love” intro</h3>
+          <p>Slide into E on the A string. Play the fretted D and open D together, nudging the fretted note sharp. Hold that first doubled D across the beat. Then hit E5 on the next downbeat and palm-mute the three low E notes that follow each chord stab.</p>
+          <div class="board-card"><div class="fretboard-scroll"><div class="fretboard solo-board" id="riffBoard" role="group" aria-label="Whole Lotta Love guitar fretboard"></div></div></div>
+          <p class="riff-status" id="riffStatus" role="status">Tap the marked frets to hear the notes.</p>
+          <div class="interval-actions">
+            <button class="action-primary" id="playRockRiff">Play intro · 90 BPM</button>
+            <button class="action-secondary" id="playRockSlow">Play slowly · 60 BPM</button>
+            <a href="https://content.alfred.com/catpages/00-32422.pdf#page=2" target="_blank" rel="noopener noreferrer">Published tab</a>
           </div>
-          <button class="action-primary" id="playRockRiff">Play the riff pickup</button>
+          <h4>Where it sits on the circle</h4>
+          <p><strong>E</strong> is home. <strong>B</strong> is one step clockwise from E and is the fifth inside E5. <strong>D</strong> is two steps counter-clockwise, via A. In E it’s the ♭7, the blues-rock colour you hear before the riff lands on E5. These are notes in the riff. The chord stays E5.</p>
+          <a href="#circle" id="riffCircle">Show E on the circle</a>
         </div>
       </div>
       <p class="solo-status" id="bonusStatus" role="status"></p>
