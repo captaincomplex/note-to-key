@@ -121,6 +121,29 @@ function loadSamples(){
   const engine=getAudio();if(!engine)return Promise.resolve(null);if(engine.buffers.length===6)return Promise.resolve(engine);if(samplePromise)return samplePromise;samplePromise=Promise.all(SAMPLE_FILES.map(async file=>engine.ctx.decodeAudioData(await fetchSample(file)))).then(buffers=>{engine.buffers=buffers;return engine}).catch(error=>{samplePromise=null;console.error(error);return null});return samplePromise;
 }
 
+const ELECTRIC_PITCHES=[40,41,45,48,50,52,55,59,61,64,67,71,74,77];
+let electricLoad;
+
+function loadElectricSamples(){
+  const engine=getAudio();
+  if(!engine)return Promise.resolve(null);
+  if(engine.electric)return Promise.resolve(engine);
+  electricLoad??=Promise.all(ELECTRIC_PITCHES.map(async midi=>{
+    const takes=await Promise.all(['01','02'].map(async take=>
+      engine.ctx.decodeAudioData(await fetchSample(`audio/electric/${midi}-${take}.mp3`))
+    ));
+    return {midi,takes,next:0};
+  })).then(samples=>{
+    engine.electric=samples;
+    return engine;
+  }).catch(error=>{
+    electricLoad=null;
+    console.error(error);
+    return null;
+  });
+  return electricLoad;
+}
+
 function bestStringForMidi(midi){let best=5,bestScore=Infinity;STRING_MIDI.forEach((base,s)=>{const fret=midi-base,score=fret>=0&&fret<=12?fret:100+Math.abs(fret);if(score<bestScore){best=s;bestScore=score}});return best}
 
 async function playSample(midi,stringIndex=null,delay=0,velocity=1){
@@ -130,11 +153,19 @@ async function playSample(midi,stringIndex=null,delay=0,velocity=1){
   scheduleGuitar(engine,midi,stringIndex,engine.ctx.currentTime+delay,velocity);
 }
 
-function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2,technique){
+function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2,technique,electric=false){
   const s=stringIndex??bestStringForMidi(midi);
   const source=engine.ctx.createBufferSource(), gain=engine.ctx.createGain();
-  source.buffer=engine.buffers[s];
-  source.playbackRate.value=2**((midi-STRING_MIDI[s])/12);
+  let samplePitch=STRING_MIDI[s];
+  if(electric){
+    const sample=engine.electric.reduce((nearest,item)=>
+      Math.abs(item.midi-midi)<Math.abs(nearest.midi-midi)?item:nearest
+    );
+    source.buffer=sample.takes[sample.next];
+    sample.next=(sample.next+1)%sample.takes.length;
+    samplePitch=sample.midi;
+  }else source.buffer=engine.buffers[s];
+  source.playbackRate.value=2**((midi-samplePitch)/12);
   const length=Math.min(maxLength,source.buffer.duration/source.playbackRate.value);
   if(technique==='bend'||technique==='nudge'){
     const cents=technique==='bend'?200:45;
@@ -150,7 +181,9 @@ function scheduleGuitar(engine,midi,stringIndex,at,velocity,maxLength=4.2,techni
       source.detune.linearRampToValueAtTime(i%2?22:0,at+i*.085);
     }
   }
-  gain.gain.setValueAtTime(Math.max(.001,.88*velocity),at);
+  const level=Math.max(.001,.88*velocity);
+  gain.gain.setValueAtTime(level,at);
+  if(electric)gain.gain.setValueAtTime(level,at+Math.max(0,length-Math.min(.095,length*.28)));
   gain.gain.exponentialRampToValueAtTime(.001,at+length);
   source.connect(gain).connect(engine.input);
   source.start(at);
@@ -428,6 +461,18 @@ function showSoloBonus(note){
   renderSoloScale();
 }
 
+async function pluckElectric(string,fret,cell){
+  const engine=getAudio();
+  if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
+  if(!await loadElectricSamples()){
+    document.querySelector('#soloTechnique').textContent='Electric guitar audio could not load. Try again.';
+    return;
+  }
+  if(!cell.isConnected)return;
+  vibrateString(cell.closest('.fretboard'),string);
+  scheduleGuitar(engine,STRING_MIDI[string]+fret,string,engine.ctx.currentTime,.68,2.4,undefined,true);
+}
+
 function renderSoloScale(){
   stopSolo();
   const scale=SOLO_SCALES[soloScale], rootClass=idx(soloKey);
@@ -465,7 +510,7 @@ function renderSoloScale(){
       cell.type='button';
       cell.setAttribute('aria-label',names[index]+', string '+(s+1)+', '+(f?'fret '+f:'open'));
       cell.innerHTML='<span class="solo-dot '+(suggested?'suggested ':'')+(index===0?'solo-root ':'')+(blues&&index===3?'blue-tone':'')+'"><b>'+names[index]+'</b><small>'+scale.degrees[index]+'</small></span>';
-      cell.addEventListener('click',()=>pluck(s,f,cell));
+      cell.addEventListener('click',()=>pluckElectric(s,f,cell));
       if(s===0&&f)cell.title='Fret '+f;
     }
     board.append(cell);
@@ -538,7 +583,7 @@ function makeBluesDrums(ctx){
 function scheduleBluesBar(engine,groove,root,nextRoot,start,beat){
   const drums=engine.bluesDrums??=makeBluesDrums(engine.ctx);
   const guitar=(at,offset,level,length)=>trackBackingSource(
-    scheduleGuitar(engine,root+offset,null,start+at*beat,level,length*beat)
+    scheduleGuitar(engine,root+offset,null,start+at*beat,level,length*beat,undefined,true)
   );
   const hit=(voice,at,level)=>{
     const source=engine.ctx.createBufferSource(), gain=engine.ctx.createGain();
@@ -611,10 +656,10 @@ function scheduleSoloPhrase(engine,notes,end,start,beat){
     if(technique==='tremolo'){
       const subdivision=beat/4;
       for(let pick=0;pick*subdivision<duration-.01;pick++){
-        trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at+pick*subdivision,pick%2?.61:.79,subdivision*.9));
+        trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at+pick*subdivision,pick%2?.53:.72,subdivision*.95,undefined,true));
       }
     }else{
-      trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at,.82,duration,technique));
+      trackBackingSource(scheduleGuitar(engine,position.midi,position.string,at,.72,duration,technique,true));
     }
     soloTimers.push(setTimeout(()=>highlightSoloPosition(position,duration*.9,technique),Math.max(0,(at-engine.ctx.currentTime)*1000)));
   });
@@ -625,8 +670,9 @@ async function playLick(name){
   const timers=soloTimers;
   const engine=getAudio();
   if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
-  const loaded=await loadSamples();
-  if(!loaded||timers!==soloTimers)return;
+  const loaded=await loadElectricSamples();
+  if(timers!==soloTimers)return;
+  if(!loaded){document.querySelector('#soloTechnique').textContent='Electric guitar audio could not load. Try again.';return}
   const {bpm,notes,end}=SOLO_LICKS[name];
   scheduleSoloPhrase(engine,notes,end,engine.ctx.currentTime+.08,60/bpm);
 }
@@ -636,14 +682,16 @@ async function playRockPickup(){
   const timers=soloTimers;
   const engine=getAudio();
   if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
-  if(!await loadSamples()||timers!==soloTimers)return;
+  const loaded=await loadElectricSamples();
+  if(timers!==soloTimers)return;
+  if(!loaded){document.querySelector('#soloTechnique').textContent='Electric guitar audio could not load. Try again.';return}
   const steps=[...document.querySelectorAll('.riff-steps span')];
   const start=engine.ctx.currentTime+.08, eighth=60/92/2;
   ROCK_PICKUP.forEach((notes,i)=>{
     const at=start+i*eighth;
     const length=i===ROCK_PICKUP.length-1 ? .92 : eighth*.94;
     notes.forEach(([string,fret,technique],voice)=>{
-      trackBackingSource(scheduleGuitar(engine,STRING_MIDI[string]+fret,string,at+voice*.008,.78/Math.sqrt(notes.length),length,technique));
+      trackBackingSource(scheduleGuitar(engine,STRING_MIDI[string]+fret,string,at+voice*.008,.76/Math.sqrt(notes.length),length,technique,true));
     });
     timers.push(setTimeout(()=>{
       steps.forEach((step,j)=>step.classList.toggle('playing',i===j));
@@ -657,7 +705,7 @@ async function playBlues(withLead){
   const timers=soloTimers;
   const engine=getAudio();
   if(engine?.ctx.state==='suspended')await engine.ctx.resume().catch(()=>{});
-  const loaded=await loadSamples();
+  const loaded=await loadElectricSamples();
   if(timers!==soloTimers)return;
   const status=document.querySelector('#bluesStatus');
   if(!loaded){status.textContent='The guitar audio could not load. Try playing again.';return}
@@ -738,6 +786,15 @@ document.querySelector('#playFifths').addEventListener('click',playWheel);
 document.querySelector('#playFourths').addEventListener('click',playWheel);
 document.querySelectorAll('[data-lick]').forEach(button=>button.addEventListener('click',()=>playLick(button.dataset.lick)));
 document.querySelector('#playRockRiff').addEventListener('click',playRockPickup);
+document.querySelector('#loadBluesVideo').addEventListener('click',event=>{
+  const frame=document.createElement('iframe');
+  frame.src='https://www.youtube-nocookie.com/embed/kvHPOzDoCbQ';
+  frame.title='15 Essential Blues Guitar Licks with Bobby Harrison';
+  frame.allowFullscreen=true;
+  document.querySelector('#bluesVideo').replaceChildren(frame);
+  event.currentTarget.disabled=true;
+  event.currentTarget.textContent='Video loaded';
+});
 document.querySelectorAll('[data-solo-scale]').forEach(button=>button.addEventListener('click',()=>{
   soloScale=button.dataset.soloScale;
   renderSoloScale();
